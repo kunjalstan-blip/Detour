@@ -7,6 +7,7 @@ import { ownPics } from '../content/pics';
 import * as link from '../lib/link';
 import { now, isRehearsing, jumpTo } from '../lib/clock';
 import { LIVE, REACT, pick } from '../content/lines';
+import type { Moment, Notes } from '../book/pages';
 
 export interface Night { photo?: string; bite?: string; funny?: string; voice?: string; at: number }
 /** The diary. Every field is kept for the photo book, whatever the app shows today. */
@@ -17,7 +18,7 @@ export interface Diary {
   took: Record<string, number>; landed: Record<string, number>; ready: Record<string, number>;
   fixes: Record<string, Fix>; track: Record<string, [number, number, number][]>;
   /** Suggestions waved away, and when. Location switched on. How many hellos today. */
-  no?: Record<string, number>; loc?: boolean; hello?: { day: string; ids: string[] };
+  no?: Record<string, number>; loc?: boolean; moments?: Moment[]; book?: Notes['book']; hello?: { day: string; ids: string[] };
 }
 const empty = (): Diary => ({ want: {}, been: {}, nights: {}, took: {}, landed: {}, ready: {}, fixes: {}, track: {} });
 /** Where live flights stand. `off` until set up; `wait` until the first answer arrives. */
@@ -49,10 +50,10 @@ function follow() {
   const want = !!s.d.loc && !document.hidden && !__PV__ && !isRehearsing() && !!navigator.geolocation; if (want === !!watch) return;
   if (!want) { navigator.geolocation.clearWatch(watch); watch = 0; return; }
   watch = navigator.geolocation.watchPosition((p) => {
-    const c = p.coords, t = p.timestamp || Date.now(), fix: Fix = { lat: c.latitude, lon: c.longitude, t, acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined }; set({ here: fix, gps: 'on' });
+    const c = p.coords, t = p.timestamp || Date.now(), fix: Fix = { lat: c.latitude, lon: c.longitude, t, acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined, course: c.heading != null && !Number.isNaN(c.heading) && (c.speed ?? 0) > 0.6 ? c.heading : undefined }; set({ here: fix, gps: 'on' });
     // In the air, whatever screen you're on, the flight keeps its position.
     const f = (fix.kmh ?? 0) > 200 ? s.trip?.items.find((i) => i.kind === 'flight' && !i.whose && i.dep && t > Date.parse(i.dep) - 1200000 && t < Date.parse(i.arr) + 10800000) : undefined, old = f && s.d.fixes[f.id]; if (f && (!old || t - old.t > 60000)) write((y) => { y.fixes[f.id] = fix; (y.track[f.id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); });
-  }, (e) => set({ gps: e.code === 1 ? 'denied' : 'lost' }), { enableHighAccuracy: true, maximumAge: 10000, timeout: 40000 });
+  }, (e) => set({ gps: e.code === 1 ? 'denied' : 'lost' }), { enableHighAccuracy: true, maximumAge: 4000, timeout: 40000 });
 }
 document.addEventListener('visibilitychange', follow);
 export function locateMe(on: boolean) { write((x) => { x.loc = on; }); if (!on) set({ here: undefined, gps: undefined }); follow(); }

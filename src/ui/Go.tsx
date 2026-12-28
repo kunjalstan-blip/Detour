@@ -64,7 +64,7 @@ export function GoFlight({ f }: { f: Flight }) {
   const want: Want = { key: keyOf(f), no: f.no, on: f.date, from: f.from.code, to: f.to.code, dep: f.dep ? Date.parse(f.dep) : undefined, arr: Date.parse(f.arr), alert: !f.whose, tz: f.from.tz, tz2: f.to.tz };
   const next = l && !l.mine && net === 'ok' ? (l.src === 'VariFlight' ? nextLook(want, l, l.fetched) : l.fetched + every(want, l, t)) : 0, soon = next - t > 12 * 60000 && next - t < 20 * 3600000 ? next : 0;
   const status = l?.cancelled ? 'Cancelled' : l?.diverted ? l.status ?? 'Diverted' : w.phase === 'landed' ? 'Landed' : flying ? `${dur(w.left ?? 0)} left` : w.phase === 'waiting' ? 'Due to have left' : w.phase === 'boarding' ? 'Boarding time' : late >= 5 ? `${late} min late` : l?.status === 'Delayed' ? 'Delayed' : l && (l.mine || !dep || dep - l.fetched < 86400000) ? 'On time' : 'Ticket times';
-  return <main className="go sky">
+  return <main className="go air">
     <div className="mapbox"><Sky f={f} l={l} w={w} r={r} chart={<RouteMap r={r} w={w} f={f} />}><Back to={travel.from || '#/booked'} /><p className="no">{f.no}</p>
       <div className="big-status"><Fit max={92} cls={late >= 15 || l?.cancelled ? 'bad' : ''}>{status}</Fit>{w.source && <span className={`src ${w.source}`}>{w.source}</span>}</div></Sky></div>
     <div className="sheet">

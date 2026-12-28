@@ -1,35 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
-import { Fit, Head, Icon, Mark, Pic, Shot, Wipe, useNow } from './bits';
+import { Fit, Head, Icon, Mark, Shot, useNow } from './bits';
+import { Reader, useSheet } from './Reader';
+import { Player } from './Film';
+import { build, type Moment, type Notes } from '../book/pages';
+import { allPhotos } from '../book/pics';
+import type { Quality } from '../book/print';
 import { buzz, react, set, setTrip, state, useStore, write, refresh, reminders, wake, goTo, type Diary, locateMe } from './store';
 import * as link from '../lib/link';
 import { plan } from '../lib/nudges';
-import { IDEAS } from '../content/ideas';
 import { PLACE } from '../content/lines';
 import { isTrip, today } from '../lib/trip';
 import { ago, dateIn, isRehearsing, jumpTo, niceDate, now, timeIn } from '../lib/clock';
 import { importPhotos, type Photo } from '../lib/photos';
 import * as db from '../lib/db';
 
-export function usePhotos() { const [p, s] = useState<Photo[]>([]), load = () => db.all<Photo>('photos').then((x) => s(x.sort((a, b) => a.t - b.t))).catch(() => {}); useEffect(() => { void load(); }, []); return [p, load] as const; }
-const best = (p: Photo[], n: number) => [...p].sort((a, b) => Number(!!b.star) - Number(!!a.star) || Math.min(b.sharp, 40) - Math.min(a.sharp, 40)).slice(0, n).sort((a, b) => a.t - b.t);
+export function usePhotos() { const { trip } = useStore(), [p, s] = useState<Photo[]>([]), load = () => allPhotos(trip!).then(s).catch(() => {}); useEffect(() => { void load(); }, []); return [p, load] as const; }
+/** The diary as the book sees it. The preview fills in with samples. */
+export const notesOf = (d: Diary): Notes => (__PV__ ? { ...d, been: Object.fromEntries(Object.entries(__PV__.been).map(([k, v]) => [k, Date.parse(v)])), nights: { ...__PV__.nights, ...d.nights }, moments: [...__PV__.moments.map((m) => ({ ...m, t: Date.parse(m.t) }) as Moment), ...(d.moments ?? [])] } : d);
 
 export function Book() {
-  const { trip, d } = useStore(), [ph, load] = usePhotos(), [prog, setP] = useState<[number, number] | null>(null), [note, setN] = useState(''), [tray, setTray] = useState(false);
-  const add = async (l: FileList | null) => { const f = [...(l ?? [])]; if (!f.length) return; setP([0, f.length]); const r = await importPhotos(f, trip!, (n) => setP([n, f.length])); setP(null); await load(); const c = (w: string) => r.skipped.filter((x) => x.why === w).length, b = r.added.filter((x) => x.out).length; setN([`${r.added.length} added`, b && `${b} left out as blurry or doubles`, c('not from the trip') && `${c('not from the trip')} not from the trip`, c('already here') && `${c('already here')} already here`, c('couldn’t be read') && `${c('couldn’t be read')} couldn’t be read`, c('phone storage is full') && 'your phone is full'].filter(Boolean).join(', ') + '.'); if (r.added.length) react('photos'); };
+  const { trip, d } = useStore(), T = trip!, [ph, load] = usePhotos(), [prog, setP] = useState<[number, number] | null>(null), [note, setN] = useState(''), [tray, setTray] = useState(false), [open, setO] = useState(-1), [film, setF] = useState<string | null>(null), [pd, setPd] = useState<[Quality, number] | null>(null), [file, setFile] = useState<File | null>(null), halt = useRef(false);
+  const notes = useMemo(() => notesOf(d), [d]), pages = useMemo(() => build(T, notes, ph, now()), [T, notes, ph]), cover = useSheet(T, pages[0], 1040), empty = !ph.some((p) => !p.out) && !(notes.moments?.length) && !Object.keys(notes.nights).length, days = [...new Set(pages.filter((p) => p.k === 'day').map((p) => p.date!))];
+  const add = async (l: FileList | null) => { const f = [...(l ?? [])]; if (!f.length) return; setP([0, f.length]); const r = await importPhotos(f, T, (n) => setP([n, f.length])); setP(null); await load(); const c = (w: string) => r.skipped.filter((x) => x.why === w).length, b = r.added.filter((x) => x.out).length; setN([`${r.added.length} added`, b && `${b} left out as blurry or doubles`, c('not from the trip') && `${c('not from the trip')} not from the trip`, c('already here') && `${c('already here')} already here`, c('couldn’t be read') && `${c('couldn’t be read')} couldn’t be read`, c('phone storage is full') && 'your phone is full'].filter(Boolean).join(', ') + '.'); if (r.added.length) react('photos'); };
   const flip = async (p: Photo) => { await db.put('photos', { ...p, out: p.out ? undefined : 'you' }); buzz(); await load(); }, out = ph.filter((p) => p.out);
-  const days = trip!.days.filter((x) => x.date >= trip!.photos.from && x.date <= trip!.photos.to && (ph.some((p) => p.date === x.date) || d.nights[x.date]));
-  return <main className="page book"><Head t="The book" /><p className="lead">{days.length ? 'It writes itself. You just supply the days.' : 'Thirteen blank pages. Go and do something worth printing.'}</p>
-    <label className="drop"><Icon k="camera" /><span><b>{prog ? `Sorting ${prog[0]} of ${prog[1]}` : 'Add photos'}</b><small>Pick loads. They’re sorted by day and place, and stay on this phone.</small></span><input type="file" accept="image/*" multiple disabled={!!prog} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} /></label>
-    <a className="drop alt" href="#/night"><Icon k="mic" /><span><b>Tonight’s page</b><small>One photo, one bite, one thing that made you laugh.</small></span></a>
+  const print = async (q: Quality) => { halt.current = false; setFile(null); setPd([q, 0]); setN(''); try { const { make } = await import('../book/print'), b = await make(T, pages, q, (n) => setPd([q, n]), () => halt.current); if (b) setFile(new File([b], q === 'print' ? 'detour-book-print.pdf' : 'detour-book.pdf', { type: 'application/pdf' })); } catch { setN('The phone ran out of room for that. Close other apps and try again.'); } setPd(null); };
+  const give = async () => { if (navigator.canShare?.({ files: [file!] })) await navigator.share({ files: [file!] }).catch(() => {}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(file!); a.download = file!.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } };
+  return <main className="page book"><Head t="The book" />{__PV__ && <p className="note">Sample photos and notes, so you can see it full.</p>}
+    <button className="bigbook" onClick={() => setO(0)} disabled={empty} aria-label="Open the book"><i /><span style={{ backgroundImage: cover ? `url(${cover})` : undefined }} /></button>
+    <p className="lead mid">{empty ? 'Blank so far. Add a photo or catch a moment, and it starts laying itself out.' : `${pages.length} pages, ${days.length} ${days.length === 1 ? 'day' : 'days'}. It rearranges itself as you add to it.`}</p>
+    <div className="duo"><button className="pill solid" disabled={empty} onClick={() => setO(0)}>Open the book</button><button className="pill" disabled={empty} onClick={() => setF('')}>Watch the film</button></div>
+    <label className="drop"><Icon k="camera" /><span><b>{prog ? `Sorting ${prog[0]} of ${prog[1]}` : 'Add photos'}</b><small>Pick loads. They sort themselves, and stay on this phone.</small></span><input type="file" accept="image/*" multiple disabled={!!prog || !!__PV__} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} /></label>
     {note && <p className="lead" role="status">{note}</p>}
-    <div className="contents">{trip!.days.filter((x) => x.date >= trip!.photos.from && x.date <= trip!.photos.to).map((x) => { const c = PLACE[x.city], has = days.includes(x), one = best(ph.filter((p) => p.date === x.date && !p.out), 1)[0]; return <button key={x.date} disabled={!has} aria-label={`${niceDate(x.date)}, ${x.title}`} style={{ background: c.field, color: c.ink }} onClick={() => document.getElementById(`d-${x.date}`)?.scrollIntoView({ behavior: 'smooth' })}>{one && <Shot id={one.id} />}<b>{+x.date.slice(8)}</b><span lang="zh">{c.hz}</span></button>; })}</div>
-    {days.map((x, n0) => { const n = d.nights[x.date], good = ph.filter((p) => p.date === x.date && !p.out), hero = good.find((p) => p.id === n?.photo) ?? best(good, 1)[0], rest = best(good.filter((p) => p.id !== hero?.id), 5), c = PLACE[x.city], went = IDEAS.filter((i) => d.been[i.id] && dateIn(d.been[i.id], trip!.tz) === x.date), places = [...new Set(good.map((p) => p.place).filter(Boolean))];
-      return <article key={x.date} id={`d-${x.date}`} className={`spread v${n0 % 3}`} style={{ ['--f' as string]: c.field, ['--i' as string]: c.ink, ['--p2' as string]: c.pop }}><Wipe cls="lead-shot">{hero ? <Shot id={hero.id} /> : <Pic zh={c.hz} />}</Wipe><b className="dn" aria-hidden="true">{+x.date.slice(8)}</b><Fit as="h2" max={72}>{x.title}</Fit><p className="meta">{niceDate(x.date)}{places.length ? `. ${places.join(', ')}` : ''}</p>
-        {n?.funny && <blockquote>{n.funny}</blockquote>}{rest.length > 0 && <div className={`collage c${rest.length}`}>{rest.map((p) => <Shot key={p.id} id={p.id} />)}</div>}
-        {n?.bite && <p className="bite"><b>Best bite</b>{n.bite}</p>}{went.length > 0 && <p className="bite"><b>Went to</b>{went.map((i) => i.name).join(', ')}</p>}{n?.voice && <Voice id={n.voice} />}</article>; })}
+    {days.length > 0 && <section><h2>One day at a time</h2><div className="rail daysr">{days.map((x) => { const y = T.days.find((q) => q.date === x)!, c = PLACE[y.city], p = pages.find((q) => q.k === 'day' && q.date === x)?.photos[0]; return <button key={x} onClick={() => setF(x)} style={{ background: c.field, color: c.ink }} aria-label={`Watch ${niceDate(x)}, ${y.title}`}>{p && <Shot id={p.id} />}<b>{+x.slice(8)}</b><span>{y.title}</span></button>; })}</div></section>}
+    {!empty && <section className="paper"><h2>Make it real</h2><p>210 mm square, with bleed, ready for a photo-book printer. Or a small one to send.</p>{pd ? <><progress max={pages.length} value={pd[1]} /><div className="acts"><button className="pill" onClick={() => { halt.current = true; }}>Stop</button></div></> : file ? <div className="acts"><button className="pill solid" onClick={() => void give()}>Save the PDF, {Math.max(1, Math.round(file.size / 1e6))} MB</button><button className="pill" onClick={() => setFile(null)}>Make another</button></div> : <div className="acts"><button className="pill" onClick={() => void print('print')}>PDF for printing</button><button className="pill" onClick={() => void print('share')}>PDF to send</button></div>}</section>}
     {out.length > 0 && <section><button className="link" onClick={() => setTray(!tray)}>{tray ? 'Hide' : 'See'} {out.length} left out</button>{tray && <div className="tray">{out.map((p) => <button key={p.id} onClick={() => void flip(p)}><Shot id={p.id} /><span>{p.out === 'you' ? 'You removed it' : p.out === 'blurry' ? 'Blurry' : 'Double'}. Put back</span></button>)}</div>}</section>}
     <Backup />
+    {open >= 0 && <Reader T={T} pages={pages} start={open} photos={ph} reload={load} close={() => setO(-1)} />}{film !== null && <Player T={T} d={notes} photos={ph} day={film || undefined} close={() => setF(null)} />}
   </main>;
 }
 function Voice({ id }: { id: string }) { const [u, s] = useState(''); useEffect(() => { let x = ''; void db.get<Blob>('blobs', id).then((b) => { if (b) s((x = URL.createObjectURL(b))); }).catch(() => {}); return () => URL.revokeObjectURL(x); }, [id]); return u ? <audio controls src={u} /> : null; }

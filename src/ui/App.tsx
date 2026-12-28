@@ -7,6 +7,7 @@ import { Credits, IdeaPage, Ideas } from './Ideas';
 import { GoFlight, GoTrain } from './Go';
 import { Around } from './Around';
 import { usePing } from './ping';
+import { Catch } from './Catch';
 import { Booked, StayPage } from './Booked';
 import { Book, Night, Setup } from './Book';
 import { cityAt, isTrip, nextCity, today } from '../lib/trip';
@@ -22,7 +23,7 @@ const deep = (h: string) => /^#\/(idea\/|stay|go|night|setup|credits|around)/.te
 const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone;
 
 export function App() {
-  const s = useStore(), [h, setH] = useState(PV ? '#/' : location.hash || '#/'), cur = useRef(h), [err, setErr] = useState(''), t = useNow(60000);
+  const s = useStore(), [h, setH] = useState(PV ? '#/' : location.hash || '#/'), cur = useRef(h), [err, setErr] = useState(''), [fresh, setNew] = useState(false), t = useNow(60000);
   useEffect(() => {
     // Every move between screens can carry a photo with it.
     const move = (u: string) => {
@@ -49,7 +50,8 @@ export function App() {
     {PV && <div className="jump" role="group" aria-label="Jump to a moment">{JUMP.map(([n, a, u]) => <button key={n} onClick={() => { jumpTo(a + '+08:00'); set({ toast: null }); dispatchEvent(new CustomEvent('goto', { detail: u })); scrollTo(0, 0); }}>{n}</button>)}</div>}
     {!PV && isRehearsing() && <button className="rehearse" onClick={() => void wake()}>Rehearsing {niceDate(dateIn(now(), 'Asia/Shanghai'))}, {timeIn(now(), 'Asia/Shanghai')} China. Tap to stop</button>}
     {view}
-    <nav className="tabs" style={{ ['--n' as string]: tab }}><i aria-hidden="true" />{NAV.map(([u, n], i) => <a key={u} href={u} aria-current={i === tab ? 'page' : undefined}>{n}</a>)}</nav>
+    <nav className="tabs" style={{ ['--n' as string]: tab < 2 ? tab : tab + 1 }}><i aria-hidden="true" />{NAV.map(([u, n], i) => <a key={u} href={u} style={{ order: i < 2 ? i : i + 1 }} aria-current={i === tab ? 'page' : undefined}>{n}</a>)}<button className="plus" style={{ order: 2 }} onClick={() => setNew(true)} aria-label="Catch a moment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></button></nav>
+    {fresh && <Catch close={() => setNew(false)} />}
     {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark />{s.toast.u ? <a href={s.toast.u} onClick={() => set({ toast: null })}>{s.toast.text}</a> : <p>{s.toast.text}</p>}</div>}
     <label className="sr" aria-hidden="true"><input id="tick" type="checkbox" tabIndex={-1} {...{ switch: '' }} readOnly /></label>
   </div>;

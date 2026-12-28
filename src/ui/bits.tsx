@@ -37,8 +37,8 @@ export function Fit({ children, max = 156, min = 22, as: T = 'h1', cls = '', sti
       if (first && !still && !calm()) { e.style.fontVariationSettings = `"wdth" ${go > 90 ? 62 : 125}`; if (go <= 90) e.style.fontVariationSettings = '"wdth" 62'; void e.offsetWidth; raf = requestAnimationFrame(() => { e.style.transition = ''; e.style.fontVariationSettings = end; }); }
       first = false;
     };
-    run(); void document.fonts?.ready.then(run); const o = new ResizeObserver(() => { if (!first) run(); }); let w = box.current!.clientWidth; const ro = () => { const n = box.current?.clientWidth ?? w; if (n !== w) { w = n; run(); } }; addEventListener('resize', ro);
-    return () => { cancelAnimationFrame(raf); o.disconnect(); removeEventListener('resize', ro); };
+    run(); void document.fonts?.ready.then(run); let w = box.current!.clientWidth; const o = new ResizeObserver(() => { const n = box.current?.clientWidth ?? w; if (n !== w) { w = n; run(); } }); o.observe(box.current!);
+    return () => { cancelAnimationFrame(raf); o.disconnect(); };
   }, [children, max]);
   return <T ref={box as never} className={`fit ${cls}`}><span ref={el}>{children}</span></T>;
 }
@@ -95,7 +95,7 @@ export function useGps(on: boolean, keep?: (f: Fix) => void): Gps {
   }, [on]);
   return g;
 }
-export function Shot({ id, cls = '', alt = 'Trip photo' }: { id: string; cls?: string; alt?: string }) { const [u, s] = useState(''); useEffect(() => { let ok = true; void photoUrl(id).then((x) => ok && s(x)).catch(() => {}); return () => { ok = false; }; }, [id]); return u ? <img src={u} alt={alt} className={cls} loading="lazy" /> : <span className={`blank ${cls}`} />; }
+export function Shot({ id, cls = '', alt = 'Trip photo' }: { id: string; cls?: string; alt?: string }) { const [u, s] = useState(''); useEffect(() => { let ok = true; void (__PV__ ? Promise.resolve(pic(id)) : photoUrl(id)).then((x) => ok && s(x)).catch(() => {}); return () => { ok = false; }; }, [id]); return u ? <img src={u} alt={alt} className={cls} loading="lazy" /> : <span className={`blank ${cls}`} />; }
 export const Back = ({ to, label = 'Back' }: { to: string; label?: string }) => <a className="back" href={to} aria-label={label}><Icon k="back" /></a>;
 export const Head = ({ t, back, children }: { t: string; back?: string; children?: ReactNode }) => <header className="head">{back && <Back to={back} />}<h1>{t}</h1>{children}</header>;
 export function Copy({ v, l }: { v: string; l: string }) { const [ok, s] = useState(false); return <button className="copy" onClick={() => { void navigator.clipboard?.writeText(v).then(() => { s(true); setTimeout(() => s(false), 1500); }).catch(() => {}); }}><span>{l}</span><b>{v}</b><i>{ok ? 'Copied' : 'Copy'}</i></button>; }

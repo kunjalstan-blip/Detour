@@ -1,3 +1,4 @@
+import { Journey } from './Now';
 import { useEffect, useMemo, useState } from 'react';
 import { Back, Copy, Driver, Fit, Icon, Pic, Wipe, carry, lift, travel, useNow } from './bits';
 import { setTrip, useStore } from './store';
@@ -15,7 +16,7 @@ export function Booked() {
       {i.kind === 'stay' ? <a className="hotel" href={`#/stay/${i.id}`} onClick={(e) => lift(i.id, e.currentTarget)}><Wipe><Pic k={i.photo} zh={i.zh} style={carry(i.id)} alt={i.cap ?? 'The room'} /></Wipe><b>{i.title}</b><span>{i.nights} night{i.nights > 1 ? 's' : ''}. {i.booked}</span>{i.cancel && Date.parse(i.cancel) > t && <em>Free to cancel for {Date.parse(i.cancel) - t > 172800000 ? `${Math.floor((Date.parse(i.cancel) - t) / 86400000)} more days` : dur(Date.parse(i.cancel) - t)}</em>}</a>
         : <a className="leg" href={`#/go/${i.id}`}><Icon k={kindIcon(i)} /><div><b>{i.from.name} to {i.to.name}</b><span>{i.kind === 'flight' ? `${i.no}${i.whose ? ', Mum' : ''}${live[`${i.icao}|${i.date}`] ? ', live' : ''}` : i.booked ? i.no : 'Not booked yet'}</span></div><i>{i.kind === 'flight' ? (i.dep ? timeIn(Date.parse(i.dep), i.from.tz) : timeIn(Date.parse(i.arr), i.to.tz)) : i.dep?.slice(11, 16) ?? '?'}</i></a>}</div>; };
   return <main className="page booked"><header className="head"><h1>Booked</h1><a className="gear" href="#/setup" aria-label="Setup"><Icon k="gear" /></a></header><p className="lead">The fixed parts. Everything else is up to you.</p>
-    {past.length > 0 && <button className="link" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {past.length} finished</button>}{old && <div className="past">{past.map(row)}</div>}{next.map(row)}</main>;
+    {past.length > 0 && <button className="link" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {past.length} finished</button>}{old && <div className="past">{past.map(row)}</div>}{next.map(row)}<Journey T={trip!} t={t} /></main>;
 }
 
 export function Files({ id }: { id: string }) {

@@ -10,7 +10,7 @@ export interface Live {
   inbound?: { no?: string; from?: string; to?: string; status?: string; eta?: number; landed?: boolean; seen?: number };
   route?: LL[]; pos?: { lat: number; lon: number; t: number; kmh?: number; alt?: number };
 }
-export interface Fix { lat: number; lon: number; t: number; acc: number; kmh?: number; alt?: number }
+export interface Fix { lat: number; lon: number; t: number; acc: number; kmh?: number; alt?: number; course?: number }
 export const keyOf = (f: Flight) => `${f.icao}|${f.date}`;
 
 export const route = (f: Flight, l?: Live): LL[] => {

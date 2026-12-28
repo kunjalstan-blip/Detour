@@ -1,0 +1,26 @@
+import { useEffect, useRef, useState } from 'react';
+import { FEELS, face } from '../book/art';
+import type { Moment } from '../book/pages';
+import { IDEAS } from '../content/ideas';
+import { PLACE } from '../content/lines';
+import * as db from '../lib/db';
+import { dateIn, now } from '../lib/clock';
+import { km } from '../lib/geo';
+import { importPhotos } from '../lib/photos';
+import { cityAt, today } from '../lib/trip';
+import { Icon, Shot } from './bits';
+import { buzz, say, useStore, write } from './store';
+const Face = ({ f, on }: { f: string; on: boolean }) => { const c = useRef<HTMLCanvasElement>(null); useEffect(() => { const g = c.current!.getContext('2d')!, k = 3; c.current!.width = c.current!.height = 46 * k; g.scale(k, k); g.clearRect(0, 0, 46, 46); face(g, 23, 23, 21, f, on ? '#fff' : '#1d2126', on ? '#e4572e' : '#ffc21a'); }, [f, on]); return <canvas ref={c} style={{ width: 46, height: 46 }} aria-hidden="true" />; };
+/** Where are we, in words? The nearest place worth naming, or just the town. */
+export function placeName(T: { places: { name: string; lat: number; lon: number; km: number }[] }, lat?: number, lon?: number) { if (lat === undefined || lon === undefined) return undefined; const a = [...IDEAS.map((i) => ({ n: i.name, d: km([i.lat, i.lon], [lat, lon]), r: 0.45 })), ...T.places.map((p) => ({ n: p.name, d: km([p.lat, p.lon], [lat, lon]), r: p.km }))].filter((x) => x.d <= x.r).sort((x, y) => x.d - y.d)[0]; return a?.n; }
+/** One small thing, kept in a few seconds. */
+export function Catch({ close }: { close: () => void }) {
+  const { trip, here } = useStore(), T = trip!, [text, setT] = useState(''), [feel, setF] = useState(''), [photo, setP] = useState<string>(), [voice, setV] = useState<string>(), [rec, setR] = useState<number | null>(null), [err, setE] = useState(''), [busy, setB] = useState(false), mr = useRef<MediaRecorder | null>(null), id = useRef(Math.random().toString(36).slice(2, 9)), t = now(), day = today(T, t), tz = day?.tz ?? T.tz, fresh = here && !here.pretend && t - here.t < 20 * 60000 ? here : undefined, place = placeName(T, fresh?.lat, fresh?.lon), city = cityAt(T, t);
+  useEffect(() => () => { if (mr.current?.state === 'recording') mr.current.stop(); }, []);
+  const talk = async () => { if (mr.current?.state === 'recording') { mr.current.stop(); return; } try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }), ty = ['audio/mp4', 'audio/webm'].find((x) => MediaRecorder.isTypeSupported(x)), r = new MediaRecorder(st, ty ? { mimeType: ty } : undefined), bits: Blob[] = []; mr.current = r; let s = 15; setR(s); const iv = setInterval(() => { setR(--s); if (s <= 0 && r.state === 'recording') r.stop(); }, 1000); r.ondataavailable = (e) => bits.push(e.data); r.onstop = () => { clearInterval(iv); st.getTracks().forEach((x) => x.stop()); setR(null); const k = `v:m${id.current}`; void db.put('blobs', new Blob(bits, { type: r.mimeType }), k).then(() => setV(k)).catch(() => setE('Couldn’t save that one.')); }; r.start(); } catch { setE('The microphone is off for this app.'); } };
+  const snap = async (l: FileList | null) => { if (!l?.length) return; setB(true); const r = await importPhotos([l[0]], T, () => {}); setB(false); if (r.added[0]) { const p = r.added[0]; if (p.out) await db.put('photos', { ...p, out: undefined }); setP(p.id); } else setE(r.skipped[0]?.why === 'not from the trip' ? 'The book starts on 3 January, so that photo stays out for now.' : `That photo is ${r.skipped[0]?.why ?? 'not one I can read'}.`); };
+  const keep = () => { const m: Moment = { id: id.current, t, date: dateIn(t, tz), city, text: text.trim() || undefined, feel: feel || undefined, place, lat: fresh?.lat, lon: fresh?.lon, voice, photo }; write((x) => { (x.moments ??= []).push(m); }); buzz(); say('Caught. It’s in the book.'); close(); };
+  return <div className="sheetup" onClick={(e) => e.target === e.currentTarget && close()}><form className="catch" onSubmit={(e) => { e.preventDefault(); keep(); }} role="dialog" aria-label="Catch a moment"><h2>What just happened?</h2><p className="where">{place ?? (city === 'home' || city === 'sky' ? PLACE[city].name : `Somewhere in ${PLACE[city].name}`)}</p>
+    <textarea rows={2} value={text} maxLength={140} onChange={(e) => setT(e.target.value)} placeholder="The small thing you’d forget" aria-label="The moment" /><div className="faces" role="group" aria-label="How it felt">{FEELS.map((f) => <button type="button" key={f} aria-pressed={feel === f} onClick={() => { setF(feel === f ? '' : f); buzz(); }}><Face f={f} on={feel === f} /><span>{f}</span></button>)}</div>
+    <div className="acts"><label className="pill">{photo ? <Shot id={photo} /> : <Icon k="camera" />}{busy ? 'Adding' : photo ? 'Photo added' : 'Photo'}<input type="file" accept="image/*" onChange={(e) => void snap(e.target.files)} /></label><button type="button" className="pill" aria-pressed={rec !== null || !!voice} onClick={() => void talk()}><Icon k="mic" />{rec !== null ? `Stop, ${rec}` : voice ? 'Voice added' : 'Voice'}</button></div>{err && <p className="note" role="status">{err}</p>}<button className="pill wide solid" disabled={rec !== null || busy || !(text.trim() || photo || voice || feel)}>Keep it</button></form></div>;
+}

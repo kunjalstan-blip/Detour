@@ -31,6 +31,12 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 - **Out of the window.** Towns, seas and mountains coming up, and which side to look.
 - **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The Amap buttons open Amap with your position, only when tapped.
 
+## The book and the film
+
+- **Catch a moment.** The + button keeps a line, a mood, a photo or fifteen seconds of voice.
+- **The book.** Lays itself out from photos, moments and evenings. Swap a photo or a layout from Change. Prints as a 210 mm square PDF with 3 mm bleed at 300 dpi.
+- **The film.** About a minute, with music made on the phone. Each day has its own short one. Save it as a video by letting it play through.
+
 ## What it can't do
 
 - Follow you while it's closed. iPhones only give web apps a position while they're on screen.
@@ -46,4 +52,4 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 
 Earth imagery: NASA Blue Marble and Black Marble via NASA GIBS (public domain). Towns: GeoNames, CC BY 4.0. Clouds are generated.
 
-Place photos come from Wikimedia Commons; authors and licences are listed in the app under Setup, Photos, and in `src/content/pics.ts`. Fonts: Archivo and ZCOOL QingKe HuangYou, SIL Open Font License.
+Place photos come from Wikimedia Commons; authors and licences are listed in the app under Setup, Photos, and in `src/content/pics.ts`. Fonts: Archivo, ZCOOL QingKe HuangYou and Patrick Hand, SIL Open Font License.

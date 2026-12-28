@@ -9,7 +9,9 @@ import { arrTime, depTime, keyOf, slip } from '../lib/flight';
 import { ago, dateIn, dur, minsIn, niceDate, timeIn } from '../lib/clock';
 import { km } from '../lib/geo';
 import { sun } from '../lib/sun';
-import { Card } from './Around';
+import { First, Nearby } from './Around';
+import { Remember } from './Remember';
+import { Wander } from './Ele';
 
 export const kindIcon = (i: Item) => (i.kind === 'flight' ? 'plane' : i.kind === 'train' ? 'train' : 'bed');
 export const isNight = (c: CityId, t: number, tz: string) => { const s = sun(dateIn(t, tz), PLACE[c].lat, PLACE[c].lon); return t > s.set + 900000 || t < s.rise - 900000; };
@@ -25,7 +27,7 @@ function Slides({ list }: { list: string[] }) {
   const [n, set] = useState(0); useEffect(() => { if (list.length < 2 || calm()) return; const i = setInterval(() => set((x) => x + 1), 6500); return () => clearInterval(i); }, [list.join()]);
   return <div className="slides">{list.map((k, i) => <img key={k} src={pic(k)} alt="" className={i === n % list.length ? 'on' : ''} />)}</div>;
 }
-const mood = (m: number): Mood[] => (m < 660 ? ['Outside', 'Slow', 'Eat', 'After dark'] : m < 840 ? ['Eat', 'Slow', 'Outside', 'After dark'] : m < 1080 ? ['Outside', 'Slow', 'Eat', 'After dark'] : ['After dark', 'Eat', 'Slow', 'Outside']);
+export const mood = (m: number): Mood[] => (m < 660 ? ['Outside', 'Slow', 'Eat', 'After dark'] : m < 840 ? ['Eat', 'Slow', 'Outside', 'After dark'] : m < 1080 ? ['Outside', 'Slow', 'Eat', 'After dark'] : ['After dark', 'Eat', 'Slow', 'Outside']);
 
 export function Now() {
   const { trip, d, live } = useStore(), T = trip!, t = useNow(15000), hero = useRef<HTMLElement>(null), [say, setSay] = useState(''), [flap, setF] = useState(0), [drv, setD] = useState(false);
@@ -33,34 +35,27 @@ export function Now() {
   const nx = upcoming(T, t)[0], l = nx?.kind === 'flight' ? live[keyOf(nx)] : undefined, at = nx ? (nx.kind === 'flight' ? depTime(nx, l) ?? arrTime(nx, l) : start(nx)) : 0, bed = tonight(T, t), out = leaving(T, t), then = nextCity(T, t), gap = unbooked(T, t), s = sun(date, p.lat, p.lon), there = city !== 'home' && city !== 'sky';
   useEffect(() => { let r = 0; const f = () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => hero.current?.style.setProperty('--y', String(Math.min(1, scrollY / innerHeight)))); }; addEventListener('scroll', f, { passive: true }); return () => { removeEventListener('scroll', f); cancelAnimationFrame(r); }; }, []);
   useEffect(() => { if (!say) return; const i = setTimeout(() => setSay(''), 5200); return () => clearTimeout(i); }, [say]);
-  const deck = useMemo(() => {
-    const here: CityId | undefined = there ? city : then?.city, loose = T.loose?.[date] ?? [], order = mood(m), pool = here ? IDEAS.filter((i) => i.city === here && !d.been[i.id] && !d.want[i.id]) : [];
-    const score = (i: Idea) => (loose.includes(i.id) ? -10 : 0) + order.indexOf(i.mood) * 2 + (i.far && m > 900 && there ? 6 : 0); return pool.sort((a, b) => score(a) - score(b));
-  }, [city, date, Math.floor(m / 60), T]);
-  const kept = IDEAS.filter((i) => d.want[i.id] && !d.been[i.id] && (i.city === city || !there));
-  const go = (i: Idea, el: Element) => { lift(i.id, el); goTo(`#/idea/${i.id}`); };
   const days = Math.round((Date.parse(dateIn(first, tz)) - Date.parse(date)) / 86400000), title = before ? (days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`) : p.name;
   const light = s.rise > t ? `Sun’s up at ${timeIn(s.rise, tz)}` : s.set > t ? (s.set - t < 5 * 3600000 ? `Sunset ${timeIn(s.set, tz)}, ${s.set - t < 5400000 ? dur(s.set - t) : `${Math.round((s.set - t) / 3600000)} hours`} left` : `Sunset ${timeIn(s.set, tz)}`) : `Dark since ${timeIn(s.set, tz)}`;
   return <main className="now">
     <header className="hero" ref={hero}><Slides list={night ? p.night : p.day} /><Opening city={city} key={city} />
       <div className="top"><button className="poke" onClick={() => { setF(flap + 1); let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); }} aria-label="Ask Detour"><Mark flap={flap} cls={flap ? 'flap' : ''} /></button>{say ? <p className="says" key={say}>{say}</p> : <p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p>}</div>
+      <Wander wear={there ? city : undefined} say={() => { let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); setF(flap + 1); }} />
       <div className="title"><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? 'until the first flight' : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
     </header>
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
-      {nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
+      <First />
+      {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Icon k={kindIcon(nx)} /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
         <div className="what"><Icon k={kindIcon(nx)} /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
-      <Card />
-      {gap && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
+      {gap && (before || Date.parse(gap.date) - t < 3 * 86400000) && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
       {before && <a className="slab" href="#/setup"><b>Get the phone ready</b><span>Live flights, reminders, and a rehearsal of any day.</span></a>}
-      {deck.length > 0 && <section><h2>{there ? 'Where next?' : `First thoughts on ${PLACE[deck[0].city].name}`}</h2><p className="lead">{there ? 'Right to keep, left for not now. None of it is a plan.' : 'Right to keep, left for not now.'}</p>
-        <Deck items={deck} tag={(i) => (T.loose?.[date]?.includes(i.id) && there ? 'You had this in mind for today' : there ? away(T, i, t) || i.mood : i.mood)} onKeep={(i) => { write((x) => { x.want[i.id] = t; }); react('want'); }} open={go} />
-        {kept.length > 0 && <div className="kept"><h3>Kept</h3><div className="rail">{kept.map((i) => <button key={i.id} onClick={(e) => go(i, e.currentTarget)}><Pic k={i.pic} zh={i.zh} /><b>{i.name}</b></button>)}</div></div>}</section>}
+      <Nearby />
+      {there && <Remember />}
       {bed && <section className="tonight"><h2>{out && out.id !== bed.id ? 'New bed tonight' : 'Tonight'}</h2>{out && out.id !== bed.id && <p className="lead">Out of {out.title}{out.checkOut ? ` by ${out.checkOut}` : ''}. {bed.checkIn ? `Next one opens at ${bed.checkIn}.` : ''}</p>}
         <a href={`#/stay/${bed.id}`} className="hotel" onClick={(e) => lift(bed.id, e.currentTarget)}><Wipe><Pic k={bed.photo} zh={bed.zh} alt={bed.cap ?? 'The room'} /></Wipe><b>{bed.title}</b><span>{[bed.room, bed.food].filter(Boolean).join('. ')}</span></a>
         {bed.zh && <button className="pill wide" onClick={() => setD(true)}>Show the driver</button>}</section>}
-      {then && <NextStop city={then.city} date={then.date} />}
-      <Journey T={T} t={t} />
+      {before && then && <NextStop city={then.city} date={then.date} />}
     </div>
     {drv && bed && <Driver zh={bed.zh!} addr={bed.zhAddr} en={bed.title} close={() => setD(false)} />}
   </main>;
@@ -75,7 +70,7 @@ function NextStop({ city, date }: { city: CityId; date: string }) {
 const STOPS: [CityId, number, number, string, 'l' | 'r'][] = [['chengdu', 236, 48, '', 'l'], ['kunming', 208, 250, '', 'r'], ['dali', 84, 222, '', 'l'], ['banna', 112, 398, '', 'r']];
 const LEGS: [CityId, CityId, number, string][] = [['chengdu', 'kunming', 26, 'plane'], ['kunming', 'dali', -18, 'train'], ['dali', 'banna', 26, 'plane'], ['banna', 'kunming', 22, 'train'], ['kunming', 'chengdu', 26, 'plane']];
 /** The whole trip on one sheet, drawn as far as you've got. */
-function Journey({ T, t }: { T: Trip; t: number }) {
+export function Journey({ T, t }: { T: Trip; t: number }) {
   const d = dateIn(t, T.tz), here = cityAt(T, t), P = Object.fromEntries(STOPS.map(([c, x, y]) => [c, [x, y]])) as Record<CityId, [number, number]>, box = useRef<HTMLElement>(null), [on, set] = useState(false);
   useEffect(() => { const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { set(true); o.disconnect(); } }, { threshold: 0.35 }); o.observe(box.current!); return () => o.disconnect(); }, []);
   const dd = (x: string) => +dateIn(Date.parse(x), T.tz).slice(8), span = (c: CityId) => `${T.cities.filter((x) => x.id === c).map((x) => (c === 'chengdu' ? `${dd(x.arrive)}` : `${dd(x.arrive)} to ${dd(x.leave)}`)).join(', ')} Jan`;
