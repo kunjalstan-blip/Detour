@@ -13,16 +13,16 @@ A travel companion that lives on your phone: where you are, where you sleep, wha
 
 ## Live flights
 
-A scheduled job in this repository (`.github/workflows/live.yml`) asks FlightAware about your flights and leaves the answer, encrypted, on a branch called `live`. Only the phone that made the setup code can read it. Changes also go straight to the phone as an alert, and the alert carries the new times.
+A scheduled job in this repository (`.github/workflows/live.yml`) asks [VariFlight](https://ai.variflight.com) about your flights and leaves the answer, encrypted, on a branch called `live`. Only the phone that made the setup code can read it. Changes also go straight to the phone as an alert, and the alert carries the new times.
 
 Two repository secrets, both added by you (Settings, Secrets and variables, Actions):
 
-- `AERO_KEY`: a FlightAware AeroAPI key, Personal plan.
+- `VARIFLIGHT_KEY`: a VariFlight AI Open Platform key. Free to make, no card.
 - `TRIP`: the code the app gives you in Setup, Live flights. It holds flight numbers, airports, dates, sleeping hours and the key to the answers. Treat it like a password.
 
-Then Actions, Live flights, **Run workflow**. A test alert says it works. The job never prints anything about the trip, stops at 700 lookups a month, and switches itself off after the last flight.
+Then Actions, Live flights, **Run workflow**. A test alert says it works. The job never prints anything about the trip, and switches itself off after the last flight.
 
-GitHub starts scheduled jobs when it can, often some minutes late. From about six hours before a flight the job stays awake and looks every 10 to 30 minutes.
+A new VariFlight account comes with 100 lookups, once. The job plans about nine per flight, closer together as departure nears, asks again when a flight is overdue, keeps some back for every flight still to come, and stops at 98. GitHub starts scheduled jobs when it can, often some minutes late; from four hours before a flight the job stays awake.
 
 ## What it can't do
 

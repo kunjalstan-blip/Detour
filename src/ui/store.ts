@@ -19,8 +19,8 @@ export interface Diary {
 }
 const empty = (): Diary => ({ want: {}, been: {}, nights: {}, took: {}, landed: {}, ready: {}, fixes: {}, track: {} });
 /** Where live flights stand. `off` until set up; `wait` until the first answer arrives. */
-export type Net = 'off' | 'wait' | 'ok' | 'fail' | 'nokey' | 'badkey' | 'spent' | 'wrong';
-interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; toast: { text: string; id: number } | null; safe: boolean }
+export type Net = 'quiet' | 'off' | 'wait' | 'ok' | 'fail' | 'nokey' | 'badkey' | 'spent' | 'wrong';
+interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; test?: [number, number]; toast: { text: string; id: number } | null; safe: boolean }
 let s: S = { ready: false, trip: null, d: empty(), live: {}, net: 'off', seen: 0, toast: null, safe: true };
 const subs = new Set<() => void>();
 export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
@@ -60,7 +60,7 @@ let busy = false;
 export async function refresh() {
   if (__PV__ || busy || !s.trip || isRehearsing()) return; const l = await link.load(); if (!l?.copied) return set({ net: 'off' });
   busy = true;
-  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: (r.err as Net) ?? 'ok' }); await save('live', { live, seen }); } } catch { set({ net: 'fail' }); }
+  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: r.err === 'fail' ? 'quiet' : (r.err as Net) ?? 'ok', test: r.test }); await save('live', { live, seen }); } } catch { set({ net: 'fail' }); }
   busy = false;
 }
 /** An alert may have brought newer times than the web did. */

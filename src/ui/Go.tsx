@@ -1,3 +1,4 @@
+import { nextLook } from '../../live/vari';
 import { useEffect, useMemo, useState } from 'react';
 import { geoAzimuthalEqualArea, geoPath, geoGraticule10 } from 'd3-geo';
 import { Back, Copy, Fit, Icon, Mark, Pic, lift, travel, useGps, useNow } from './bits';
@@ -50,7 +51,7 @@ function Moved({ f, l, done }: { f: Flight; l?: Live; done: () => void }) {
 }
 
 export function GoFlight({ f }: { f: Flight }) {
-  const { trip, live, d, net, seen } = useStore(), t = useNow(1000), [edit, setEdit] = useState(false), l = live[keyOf(f)], r = useMemo(() => route(f, l), [f, l?.route]);
+  const { trip, live, d, net } = useStore(), t = useNow(1000), [edit, setEdit] = useState(false), l = live[keyOf(f)], r = useMemo(() => route(f, l), [f, l?.route]);
   const dep = depTime(f, l), arr = arrTime(f, l), near = !f.whose && !!dep && t > dep - 20 * 60000 && t < arr + 90 * 60000;
   const gps = useGps(near, (x) => { const old = d.fixes[f.id]; if (!old || x.t - old.t > 60000) write((y) => { y.fixes[f.id] = x; (y.track[f.id] ??= []).push([Math.round(x.lat * 1e4) / 1e4, Math.round(x.lon * 1e4) / 1e4, x.t]); }); });
   const w = locate(f, l, d.took[f.id], gps.fix ?? d.fixes[f.id], t, d.landed[f.id]), late = slip(f, l), total = length(r), flying = w.phase === 'air';
@@ -58,7 +59,8 @@ export function GoFlight({ f }: { f: Flight }) {
   const [line, setLine] = useState(() => pick(IDLE.sky));
   useEffect(() => { if (flying) { const i = setInterval(() => setLine(pick(IDLE.sky)), 45000); return () => clearInterval(i); } }, [flying]);
   const to = nextCity(trip!, Date.parse(f.arr) - 86400000)?.city, ahead = IDEAS.filter((i) => i.city === to && i.pic).slice(0, 8);
-  const status = l?.cancelled ? 'Cancelled' : w.phase === 'landed' ? 'Landed' : flying ? `${dur(w.left ?? 0)} left` : w.phase === 'waiting' ? 'Due to have left' : w.phase === 'boarding' ? 'Boarding time' : late >= 5 ? `${late} min late` : l ? 'On time' : 'Ticket times';
+  const next = l && !l.mine && net === 'ok' ? nextLook({ key: keyOf(f), no: f.no, on: f.date, from: f.from.code, to: f.to.code, dep: f.dep ? Date.parse(f.dep) : undefined, arr: Date.parse(f.arr), alert: !f.whose, tz: f.from.tz, tz2: f.to.tz }, l, l.fetched) : 0, soon = next > t && next - t < 20 * 3600000 ? next : 0;
+  const status = l?.cancelled ? 'Cancelled' : l?.diverted ? l.status ?? 'Diverted' : w.phase === 'landed' ? 'Landed' : flying ? `${dur(w.left ?? 0)} left` : w.phase === 'waiting' ? 'Due to have left' : w.phase === 'boarding' ? 'Boarding time' : late >= 5 ? `${late} min late` : l?.status === 'Delayed' ? 'Delayed' : l && (l.mine || !dep || dep - l.fetched < 86400000) ? 'On time' : 'Ticket times';
   return <main className="go sky">
     <div className="mapbox"><RouteMap r={r} w={w} f={f} /><Back to={travel.from || '#/booked'} /><p className="no">{f.no}</p>
       <div className="big-status"><Fit max={92} cls={late >= 15 || l?.cancelled ? 'bad' : ''}>{status}</Fit>{w.source && <span className={`src ${w.source}`}>{w.source}</span>}</div></div>
@@ -73,7 +75,7 @@ export function GoFlight({ f }: { f: Flight }) {
         <div><span>{f.to.name}</span><b>{timeIn(arr, f.to.tz)}</b><em>{[l?.termTo ? `Terminal ${l.termTo}` : f.to.terminal, l?.gateTo && `Gate ${l.gateTo}`, l?.bag && `Belt ${l.bag}`].filter(Boolean).join(', ')}</em></div></div>
       {f.arrUnsure && !l && <p className="warn">{f.arrUnsure}</p>}
       {l?.inbound && !flying && w.phase !== 'landed' && <p className="inb"><Icon k="plane" /><span><b>Your plane {l.inbound.landed ? 'is here' : `is coming from ${l.inbound.from ?? 'elsewhere'}`}</b><br />{l.inbound.no}{l.inbound.eta && !l.inbound.landed ? `, due ${timeIn(l.inbound.eta, f.from.tz)}` : ''}</span></p>}
-      <p className="fresh">{l ? (l.mine ? `You updated this ${ago(t - l.fetched)}.` : `Live from FlightAware, ${ago(t - Math.max(l.fetched, seen))}${l.aircraft ? `. ${l.aircraft}${l.reg ? `, ${l.reg}` : ''}` : ''}.`) : net === 'off' ? <>Times from your ticket. <a className="link" href="#/setup">Turn on live flights</a></> : dep && dep - t > 46 * 3600000 ? `Times from your ticket. Live from two days before. ${dur(airTime(f, l))} in the air.` : dep ? `Times from your ticket. ${dur(airTime(f, l))} in the air.` : 'Times from the booking.'}</p>
+      <p className="fresh">{l ? (l.mine ? `You updated this ${ago(t - l.fetched)}.` : `Live from VariFlight, ${ago(t - l.fetched)}${l.aircraft ? `. ${l.aircraft}${l.reg ? `, ${l.reg}` : ''}` : ''}.${soon ? ` Next look about ${timeIn(soon, f.from.tz)}.` : ''}`) : net === 'off' ? <>Times from your ticket. <a className="link" href="#/setup">Turn on live flights</a></> : dep && dep - t > 20 * 3600000 ? `Times from your ticket. Live from the day before. ${dur(airTime(f, l))} in the air.` : dep ? `Times from your ticket. ${dur(airTime(f, l))} in the air.` : 'Times from the booking.'}</p>
       <div className="acts"><a className="pill" href={`https://www.flightaware.com/live/flight/${f.icao}`} target="_blank" rel="noreferrer">See it on FlightAware</a>{f.dep && <button className="pill" onClick={() => setEdit(!edit)}>It’s changed</button>}</div>
       {edit && <Moved f={f} l={l} done={() => setEdit(false)} />}
       {!f.whose && w.phase !== 'landed' && !flying && !!dep && dep - t < 30 * 3600000 && <Ready f={f} l={l} />}

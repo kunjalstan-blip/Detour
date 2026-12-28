@@ -1,5 +1,5 @@
 name: Live flights
-# Asks FlightAware about your flights and leaves an encrypted answer on the `live` branch.
+# Asks VariFlight about your flights and leaves an encrypted answer on the `live` branch.
 on:
   schedule: [{ cron: '7,17,27,37,47,57 * * * *' }]
   workflow_dispatch:
@@ -11,10 +11,12 @@ jobs:
     timeout-minutes: 350
     env:
       TRIP: '${{ secrets.TRIP }}'
-      AERO_KEY: '${{ secrets.AERO_KEY }}'
+      VARIFLIGHT_KEY: '${{ secrets.VARIFLIGHT_KEY }}'
       GH_TOKEN: '${{ github.token }}'
-      MONTHLY_CALLS: '700'
+      LOOKUPS: '98' # a new VariFlight account comes with 100, once
     steps:
+      # 401 is the right answer here: reached it, no key given.
+      - run: curl -s -m 30 -o /dev/null -w 'VariFlight answers %{http_code}\n' -X POST https://ai.variflight.com/servers/aviation/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }

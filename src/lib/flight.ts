@@ -1,7 +1,7 @@
 import type { Flight } from './trip';
 import { type LL, along, km, project } from './geo';
 
-/** What FlightAware says for one flight (all times epoch ms). Every field can be missing. */
+/** What VariFlight says for one flight (all times epoch ms). Every field can be missing. */
 export interface Live {
   /** Typed in by you, rather than looked up. */
   mine?: boolean; key: string; fetched: number; status?: string; cancelled?: boolean; diverted?: boolean;

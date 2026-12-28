@@ -29,11 +29,11 @@ export async function subscribe(l: Link): Promise<Link> {
 /** Flight numbers, airports, dates and your sleeping hours. No names, bookings, hotels or places. */
 export function code(l: Link, t: Trip, n: Nudge[]) {
   const r: Record<string, number> = {}; for (const x of n) r[x.day] = (r[x.day] ?? 0) + 1;
-  const c: Code = { v: 1, k: l.k, f: myFlights(t).filter((f) => f.track !== false).map((f) => ({ key: keyOf(f), icao: f.icao, from: f.from.code, to: f.to.code, dep: f.dep ? Date.parse(f.dep) : undefined, arr: Date.parse(f.arr), alert: !f.whose, tz: f.from.tz })), q: { sleep: t.sleep, wake: t.wake, bed: t.bed }, r, s: l.s, p: l.s ? l.p : null };
+  const c: Code = { v: 2, k: l.k, f: myFlights(t).filter((f) => f.track !== false).map((f) => ({ key: keyOf(f), no: f.no, on: f.date, from: f.from.code, to: f.to.code, dep: f.dep ? Date.parse(f.dep) : undefined, arr: Date.parse(f.arr), alert: !f.whose, tz: f.from.tz, tz2: f.to.tz })), q: { sleep: t.sleep, wake: t.wake, bed: t.bed }, r, s: l.s, p: l.s ? l.p : null };
   return b64(new TextEncoder().encode(JSON.stringify(c)));
 }
 /** Changes only when the copied code would no longer do its job. */
-export const sig = (l: Link, t: Trip) => `${l.k.slice(0, 6)}|${l.s?.endpoint.slice(-24) ?? ''}|${myFlights(t).map((f) => `${keyOf(f)}${f.dep ?? f.arr}`).join()}`;
+export const sig = (l: Link, t: Trip) => `2|${l.k.slice(0, 6)}|${l.s?.endpoint.slice(-24) ?? ''}|${myFlights(t).map((f) => `${keyOf(f)}${f.dep ?? f.arr}`).join()}`;
 export async function unseal(k: string, b: Uint8Array): Promise<State> {
   const key = await crypto.subtle.importKey('raw', un64(k), 'AES-GCM', false, ['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))) as State;
