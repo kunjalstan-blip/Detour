@@ -68,6 +68,12 @@ async function main() {
       const st = await push({ k: 'hello', e: s.err }, 3600); s.hello = mark; dirty = true;
       console.log(s.err ? `Set up, but: ${s.err}` : `Connected. ${s.test?.[2]} knows ${s.test?.[0]} of ${s.test?.[1]} flights.`, c.s ? `Test alert: ${st === 201 || st === 200 ? 'sent' : `failed (${st})`}` : 'Alerts are off.');
     }
+    // It answers but has none of the flights: too early, or a format we can't read? Ask once about someone else's, today and a few days on.
+    if (V && !errV && !s.probed && s.test?.[2] === 'VariFlight' && !s.test[0]) {
+      s.probed = true; dirty = true; const n0 = V.calls;
+      for (const ahead of [0, 2, 4]) try { const p = await V.probe(new Date(now + 8 * 3600000 + ahead * 86400000).toISOString().slice(0, 10)); console.log(`A sample flight, ${ahead} days ahead: ${p.readable ? 'readable' : 'not readable'} (${p.says})`); } catch (e) { console.log(`A sample flight, ${ahead} days ahead: ${why(e)}`); }
+      calls += V.calls - n0;
+    }
     const msgs = decide(c, s, now);
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
     for (const m of msgs) { const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200); }

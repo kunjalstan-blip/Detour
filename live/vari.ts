@@ -40,6 +40,7 @@ export function shape(f: VF, w: Want, now: number): Live {
   return { key: w.key, src: 'VariFlight', fetched: now, status: st, cancelled: st === 'Cancelled', diverted: odd, outSched, out, outAct, off: offAct, offAct, on: onAct ?? land, onAct, inSched, in: inAct ?? onAct ?? land, inAct,
     gate: s('BoardGate'), term: term('FlightHTerminal'), termTo: term('FlightTerminal'), bag: s('BaggageID'), aircraft: s('generic') ?? s('ftype'), reg: s('AircraftNumber') };
 }
+const rows = (j: any): VF[] => (Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : j?.data?.FlightNo ? [j.data] : j?.FlightNo ? [j] : []);
 export class Vari {
   /** Lookups paid for. Failed ones are free. */
   calls = 0;
@@ -52,12 +53,19 @@ export class Vari {
   }
   /** Free: does the key work? */
   async ok() { await this.rpc('tools/list'); }
+  /** Ask about a busy flight that has nothing to do with the trip, to tell "not listed yet" from "can't read the answer". Costs one lookup. Returns only its shape. */
+  async probe(date: string): Promise<{ readable: boolean; says: string }> {
+    const r = await this.rpc('tools/call', { name: 'searchFlightsByNumber', arguments: { fnum: 'MU5101', date } }), text = String(r?.content?.[0]?.text ?? ''); this.calls++;
+    let j: any; try { j = JSON.parse(text); } catch { return { readable: false, says: `words: ${text.replace(/\s+/g, ' ').slice(0, 160)}` }; }
+    const list = rows(j), f = list[0]; if (!f) return { readable: false, says: `no rows; ${JSON.stringify(j).slice(0, 160)}` };
+    return { readable: !!(f.FlightDepcode && f.FlightArrcode && epoch(plan(f, 'Dep'), CHINA)), says: `${list.length} rows; ${Object.keys(f).sort().join(' ').slice(0, 900)}; planned ${plan(f, 'Dep')}; state ${f.FlightState}` };
+  }
   async flight(w: Want, now: number): Promise<Live | undefined> {
     const r = await this.rpc('tools/call', { name: 'searchFlightsByNumber', arguments: { fnum: w.no, date: w.on, dep: w.from, arr: w.to } }), text = String(r?.content?.[0]?.text ?? '');
     if (r?.isError || /^Error/.test(text)) throw new Error(`VariFlight ${text.slice(0, 200)}`);
     this.calls++;
     let j: any; try { j = JSON.parse(text); } catch { return; } // "nothing found", in words
-    const list: VF[] = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : j?.data?.FlightNo ? [j.data] : j?.FlightNo ? [j] : [], f = choose(list, w);
+    const f = choose(rows(j), w);
     return f && shape(f, w, now);
   }
 }
