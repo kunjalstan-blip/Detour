@@ -16,7 +16,8 @@ jobs:
       LOOKUPS: '98' # a new VariFlight account comes with 100, once
     steps:
       # 401 is the right answer here: reached it, no key given.
-      - run: curl -s -m 30 -o /dev/null -w 'VariFlight answers %{http_code}\n' -X POST https://ai.variflight.com/servers/aviation/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true
+      - run: |
+          curl -s -m 30 -o /dev/null -w 'VariFlight answers %{http_code}\n' -X POST https://ai.variflight.com/servers/aviation/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
