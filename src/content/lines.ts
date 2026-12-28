@@ -35,6 +35,14 @@ export const NUDGE = {
 };
 export type NudgeKind = keyof typeof NUDGE;
 
+/** Live changes. {no} flight, {m} minutes, {g} gate, {t} new time. */
+export const LIVE = {
+  delay: ['{no} is now {t}, {m} minutes later. Second coffee.', '{m} extra minutes: {no} goes at {t}.', '{no} has slipped to {t}. I once took a year to reach Kunming, so, perspective.'],
+  earlier: ['{no} moved earlier, to {t}. Go now, ask questions later.'],
+  gate: ['{no}: gate {g}. Follow the signs, not me.', 'Gate {g} for {no}.'],
+  cancelled: ['{no} shows as cancelled. Check with the airline now.'],
+  hello: ['Live flights are on. This is how I’ll tell you.'],
+};
 /** Short replies inside the app. */
 export const REACT = {
   want: ['Kept. No pressure.', 'On the maybe pile.', 'Good taste.'],

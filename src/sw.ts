@@ -11,3 +11,17 @@ self.addEventListener('fetch', (e) => {
   if (u.pathname.endsWith('/reminders.ics')) return e.respondWith(caches.open('reminders').then(async (c) => (await c.match('./reminders.ics')) ?? new Response('Open Detour and make the reminders first.', { status: 404 })));
   e.respondWith(caches.open(C).then(async (c) => (await c.match(r.mode === 'navigate' ? './' : r, { ignoreSearch: true })) ?? fetch(r)));
 });
+
+// An alert about a flight. It arrives encrypted and brings the new times with it, so the app is up to date even if the web isn't reachable.
+interface Pack { lines: Record<string, string[]>; names: Record<string, { no: string; u: string }> }
+type Row = { key: string; fetched: number };
+const kv = <T,>(mode: IDBTransactionMode, f: (o: IDBObjectStore) => IDBRequest | void) => new Promise<T | undefined>((res) => { const r = indexedDB.open('detour'); r.onerror = () => res(undefined); r.onsuccess = () => { try { const t = r.result.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => { res(q ? q.result as T : undefined); r.result.close(); }; t.onerror = t.onabort = () => res(undefined); } catch { res(undefined); } }; });
+self.addEventListener('push', (e) => e.waitUntil((async () => {
+  let m: { k?: string; f?: string; m?: number; g?: string; t?: number; tz?: string; e?: string; l?: Row } = {}; try { m = e.data!.json(); } catch { /* empty */ }
+  if (m.l?.key) { const o = (await kv<{ live: Record<string, Row> }>('readonly', (s) => s.get('live'))) ?? { live: {} }; if ((o.live[m.l.key]?.fetched ?? 0) <= m.l.fetched) { o.live[m.l.key] = m.l; await kv('readwrite', (s) => { s.put(o, 'live'); }); } }
+  const p = await kv<Pack>('readonly', (s) => s.get('pack')), f = p?.names[m.f ?? ''], v: Record<string, unknown> = { no: f?.no ?? 'Your flight', m: m.m, g: m.g, t: m.t ? new Intl.DateTimeFormat('en-GB', { timeZone: m.tz ?? 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' }).format(m.t) : '' };
+  const l = m.e ? ['Alerts work, but live flights don’t yet. Open Setup to see why.'] : p?.lines[m.k ?? ''] ?? ['A flight changed. Have a look.'];
+  await self.registration.showNotification('Detour', { body: l[Math.floor(Math.random() * l.length)].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? '')), icon: './icon-192.png', tag: `${m.k}-${m.f ?? ''}`, data: { u: m.e ? '#/setup' : f?.u ?? '#/' } });
+  for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage('live');
+})()));
+self.addEventListener('notificationclick', (e) => { e.notification.close(); const u = `${self.registration.scope}${e.notification.data?.u ?? ''}`; e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (w) => { if (w[0]) { await w[0].focus(); w[0].postMessage({ go: e.notification.data?.u }); return; } await self.clients.openWindow(u); })); });

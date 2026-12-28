@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { Fit, Head, Icon, Mark, Pic, Shot, Wipe, useNow } from './bits';
-import { buzz, react, set, setTrip, state, useStore, write, reminders, wake, goTo, type Diary } from './store';
+import { buzz, react, set, setTrip, state, useStore, write, refresh, reminders, wake, goTo, type Diary } from './store';
+import * as link from '../lib/link';
+import { plan } from '../lib/nudges';
 import { IDEAS } from '../content/ideas';
 import { PLACE } from '../content/lines';
 import { isTrip, today } from '../lib/trip';
-import { dateIn, isRehearsing, jumpTo, niceDate, now, timeIn } from '../lib/clock';
+import { ago, dateIn, isRehearsing, jumpTo, niceDate, now, timeIn } from '../lib/clock';
 import { importPhotos, type Photo } from '../lib/photos';
 import * as db from '../lib/db';
 
@@ -66,6 +68,26 @@ export function Night() {
     {step === 4 && <div className="mid"><Mark cls="big doze" /><Fit as="h2" max={84}>Goodnight</Fit><p>Today’s in the book.</p><div className="acts"><a className="pill solid" href="#/book">See the page</a><button className="pill" onClick={() => setStep(1)}>Change it</button></div></div>}</main>;
 }
 
+/** Four steps, once. Everything secret is made here on the phone or typed straight into GitHub. */
+function LiveSetup() {
+  const { trip, net, seen, live } = useStore(), [l, setL] = useState<link.Link>(), [msg, setM] = useState(''), [open, setO] = useState(false), r = link.repo(), t = useNow(30000), sig = l && trip ? link.sig(l, trip) : '';
+  useEffect(() => { void link.load().then(setL); void refresh(); }, []);
+  const stale = !!l?.copied && l.copied !== sig, on = !!l?.copied && !stale;
+  const start = async () => { setM(''); try { let x = await link.make(); x = await link.subscribe(x); setL(x); setO(true); if (!x.s) setM('Alerts are off, so changes will only show inside the app. To get alerts, open Detour from the Home Screen and allow notifications.'); } catch { setM('That didn’t work. Try again from the Home Screen app.'); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(link.code(l!, trip!, plan(trip!))); const x = { ...l!, copied: sig }; await link.save(x); setL(x); setM('Copied. Paste it into GitHub as TRIP.'); } catch { setM('Couldn’t copy. Try again.'); } };
+  const state = { off: '', wait: 'Waiting for the first answer from GitHub. Run the job once (last step below).', ok: `On. Last checked ${ago(t - seen)}. ${Object.values(live).filter((x) => !x.mine).length ? '' : 'Each flight goes live two days before it leaves.'}`, fail: `Can’t reach GitHub right now. Showing what’s saved${seen ? `, from ${ago(t - seen)}` : ''}.`, nokey: 'GitHub is connected but has no FlightAware key. Add AERO_KEY.', badkey: 'FlightAware refused the key. Check AERO_KEY.', spent: 'This month’s free lookups are used up.', wrong: 'GitHub has an older setup code. Copy the code again and replace TRIP.' }[net];
+  return <section><h2>Live flights</h2><p>{on && state ? state : 'Real delays, gates and your incoming plane, with an alert when something changes. Your own GitHub repository does the looking up, and only this phone can read the answers.'}</p>
+    {stale && <p className="warn">Your flights or alerts changed since you copied the code. Copy it again and replace TRIP.</p>}
+    {__PV__ ? <p className="note">Off in this preview.</p> : <>{!l || (!on && !open && !stale) ? <button className="pill wide solid" onClick={() => void start()}>Turn on live flights</button> : null}
+      {l && (open || stale || !on || net !== 'ok') && <ol className="steps">
+        <li><b>Get a FlightAware key</b><span>Choose the Personal plan and create a key. Copy it before you leave the page.</span><a className="pill" href="https://www.flightaware.com/aeroapi/portal" target="_blank" rel="noreferrer">Open FlightAware</a></li>
+        <li><b>Save it on GitHub as AERO_KEY</b><span>Paste the key as the secret. Not here: this app never needs it.</span>{r && <a className="pill" href={`https://github.com/${r}/settings/secrets/actions/new`} target="_blank" rel="noreferrer">Add a secret</a>}</li>
+        <li><b>Save this phone’s code as TRIP</b><span>Your flight numbers and dates, and the key to read the answers. Treat it like a password.</span><div className="acts"><button className="pill solid" onClick={() => void copy()}>Copy the code</button>{r && <a className="pill" href={`https://github.com/${r}/settings/secrets/actions/new`} target="_blank" rel="noreferrer">Add a secret</a>}</div></li>
+        <li><b>Run it once</b><span>Open Live flights, tap Run workflow. A test alert arrives in about a minute.</span>{r && <a className="pill" href={`https://github.com/${r}/actions/workflows/live.yml`} target="_blank" rel="noreferrer">Open the job</a>}</li></ol>}
+      {l && <div className="acts">{on && net === 'ok' && !open && <button className="pill" onClick={() => setO(true)}>Set up again</button>}{l.copied && <button className="pill" onClick={() => void refresh()}>Check now</button>}{!l.s && l.copied && <button className="pill" onClick={() => void start()}>Turn on alerts</button>}</div>}</>}
+    {msg && <p className="note" role="status">{msg}</p>}</section>;
+}
+
 export function Setup() {
   const { trip, live, safe } = useStore(), [msg, setM] = useState(''), home = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone, d0 = trip!.days[0].date, d1 = trip!.days.at(-1)!.date, mid = trip!.days[Math.floor(trip!.days.length / 2)].date, [at, setAt] = useState(`${mid}T17:30`), [r, setR] = useState<ReturnType<typeof reminders>>();
   useEffect(() => { const x = reminders(); setR(x); if (!__PV__) void caches?.open('reminders').then((c) => c.put('./reminders.ics', new Response(x.text, { headers: { 'content-type': 'text/calendar; charset=utf-8' } }))).catch(() => {}); }, [trip, live]);
@@ -73,9 +95,10 @@ export function Setup() {
   const file = async (f?: File) => { try { const j = JSON.parse(await f!.text()); if (!isTrip(j)) throw 0; await setTrip(j); setM('Trip loaded.'); } catch { setM('That isn’t a Detour trip file.'); } };
   return <main className="page setup"><Head t="Setup" back="#/booked" />
     {!__PV__ && !home && <section><h2>Add it to your Home Screen</h2><p>In Safari, tap Share, then Add to Home Screen. Open it from there and load your trip file there too: Safari keeps the two apart.</p></section>}
-    <section><h2>Reminders</h2><p>{r?.n.length ?? 0} of them, from now to the end of the trip. Five a day at most, none while you sleep. Your Calendar app shows them, so they work with no signal and this app closed.</p>{__PV__ ? <p className="note">Off in this preview.</p> : <><a className="pill wide solid" href="./reminders.ics">Add to Calendar</a><button className="pill wide" onClick={() => void share()}>Or save the file and open it</button></>}<p className="note">Choose a calendar only you can see. If that calendar syncs, these sync with it. They can’t follow a delay by themselves: change the flight here, then add a fresh set.</p></section>
+    <LiveSetup />
+    <section><h2>Reminders</h2><p>{r?.n.length ?? 0} of them, from now to the end of the trip. Five a day at most, none while you sleep. Your Calendar app shows them, so they work with no signal and this app closed.</p>{__PV__ ? <p className="note">Off in this preview.</p> : <><a className="pill wide solid" href="./reminders.ics">Add to Calendar</a><button className="pill wide" onClick={() => void share()}>Or save the file and open it</button></>}<p className="note">Choose a calendar only you can see. If that calendar syncs, these sync with it. They stay at the ticket times. If a flight moves, live flights will tell you; add a fresh set here if you want these to follow.</p></section>
     <section><h2>Trip file</h2><p>{trip?.title}. {trip?.items.length} bookings.</p><label className="pill">Load a new one<input type="file" accept=".json,application/json" onChange={(e) => void file(e.target.files?.[0])} /></label></section>
-    <section><h2>What leaves this phone</h2><p>Nothing by itself. The app has no server and no account, and it’s blocked from contacting anything but the web page it came from. Links to maps, FlightAware and 12306 open only when you tap them.</p></section>
+    <section><h2>What leaves this phone</h2><p>Photos, notes, hotels and bookings never do. If you turn on live flights, your flight numbers, dates and sleeping hours go into your own GitHub repository as a secret. FlightAware is asked about the flight numbers only. The app can contact GitHub and nothing else.</p></section>
     <section><h2>Rehearse</h2><p>Jump to any moment and see the app as it will be then. Nothing is saved.</p><label>China time<input id="jump" type="datetime-local" value={at} min={`${d0}T00:00`} max={`${d1}T23:59`} onChange={(e) => setAt(e.target.value)} /></label><div className="acts"><button className="pill solid" onClick={() => { jumpTo(`${at}:00+08:00`); set({}); goTo('#/'); }}>Go there</button>{isRehearsing() && <button className="pill" onClick={() => void wake()}>Back to now</button>}</div></section>
     <section><h2>Photos</h2><p>The place photos are by people who shared them freely.</p><a className="pill" href="#/credits">Who took them</a></section>
     {!safe && <p className="warn">This browser isn’t letting the app save. Nothing you do here will be kept.</p>}{msg && <p className="lead" role="status">{msg}</p>}</main>;

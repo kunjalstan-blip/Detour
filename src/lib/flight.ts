@@ -1,9 +1,10 @@
 import type { Flight } from './trip';
 import { type LL, along, km, project } from './geo';
 
-/** What the server sends back for one flight (all times epoch ms). Every field can be missing. */
+/** What FlightAware says for one flight (all times epoch ms). Every field can be missing. */
 export interface Live {
-  key: string; fetched: number; status?: string; cancelled?: boolean; diverted?: boolean;
+  /** Typed in by you, rather than looked up. */
+  mine?: boolean; key: string; fetched: number; status?: string; cancelled?: boolean; diverted?: boolean;
   out?: number; outSched?: number; outAct?: number; off?: number; offAct?: number; on?: number; onAct?: number; in?: number; inSched?: number; inAct?: number;
   gate?: string; term?: string; gateTo?: string; termTo?: string; bag?: string; aircraft?: string; reg?: string;
   inbound?: { no?: string; from?: string; to?: string; status?: string; eta?: number; landed?: boolean; seen?: number };

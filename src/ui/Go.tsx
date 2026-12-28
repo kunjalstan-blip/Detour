@@ -33,7 +33,7 @@ function Ready({ f, l }: { f: Flight; l?: Live }) {
   const { d } = useStore(), t = useNow(20000), at = d.ready[f.id], [cached, setC] = useState<boolean | null>(null), [busy, setB] = useState(false);
   const check = async () => { if (__PV__) { setC(true); return true; } try { const c = await caches.open((await caches.keys()).find((k) => k.startsWith('detour-')) ?? 'detour-none'); const ok = !!(await c.match('./')); setC(ok); return ok; } catch { setC(false); return false; } };
   useEffect(() => { void check(); }, []);
-  const rows: [string, boolean, string][] = [['Flight details', true, l ? `updated ${ago(t - l.fetched)}` : 'ticket times'], ['Route and map', true, 'on your phone'],
+  const rows: [string, boolean, string][] = [['Flight details', true, l ? `saved ${ago(t - l.fetched)}` : 'ticket times'], ['Route and map', true, 'on your phone'],
     ['The app, photos and ideas', !!cached, cached === null ? 'checking' : cached ? 'on your phone' : 'not saved yet'], ['Takeoff time', !!d.took[f.id], d.took[f.id] ? 'you tapped it' : 'tap it when you lift off']];
   const good = !!cached, go = async () => { setB(true); await navigator.serviceWorker?.ready.catch(() => {}); if (await check()) { write((x) => { x.ready[f.id] = t; }); react('saved'); } setB(false); };
   // Ticks itself once the offline copy is there and the flight is close.
@@ -45,12 +45,12 @@ function Ready({ f, l }: { f: Flight; l?: Live }) {
 /** A delay or a gate, typed in by you. Kept on the phone, beside the ticket times. */
 function Moved({ f, l, done }: { f: Flight; l?: Live; done: () => void }) {
   const tk = Date.parse(f.dep!), [dep, setDep] = useState(timeIn(depTime(f, l)!, f.from.tz)), [gate, setGate] = useState(l?.gate ?? '');
-  const save = () => { let out = zoned(f.date, dep, f.from.tz); if (out < tk - 12 * 3600000) out += 86400000; moveFlight({ key: keyOf(f), fetched: now(), out, in: Date.parse(f.arr) + out - tk, gate: gate.trim().toUpperCase() || undefined }, keyOf(f)); react('moved'); done(); };
+  const save = () => { let out = zoned(f.date, dep, f.from.tz); if (out < tk - 12 * 3600000) out += 86400000; moveFlight({ key: keyOf(f), fetched: now(), mine: true, out, in: Date.parse(f.arr) + out - tk, gate: gate.trim().toUpperCase() || undefined }, keyOf(f)); react('moved'); done(); };
   return <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}><div className="two"><label>Now leaves<input id="mdep" type="time" required value={dep} onChange={(e) => setDep(e.target.value)} /></label><label>Gate<input id="mgate" value={gate} onChange={(e) => setGate(e.target.value)} autoCapitalize="characters" /></label></div><button className="pill wide solid">Update the flight</button>{l && <button type="button" className="link" onClick={() => { moveFlight(null, keyOf(f)); done(); }}>Back to ticket times</button>}<p className="note">Reminders already in Calendar keep the old time. <a className="link" href="#/setup">Make a fresh set</a></p></form>;
 }
 
 export function GoFlight({ f }: { f: Flight }) {
-  const { trip, live, d } = useStore(), t = useNow(1000), [edit, setEdit] = useState(false), l = live[keyOf(f)], r = useMemo(() => route(f, l), [f, l?.route]);
+  const { trip, live, d, net, seen } = useStore(), t = useNow(1000), [edit, setEdit] = useState(false), l = live[keyOf(f)], r = useMemo(() => route(f, l), [f, l?.route]);
   const dep = depTime(f, l), arr = arrTime(f, l), near = !f.whose && !!dep && t > dep - 20 * 60000 && t < arr + 90 * 60000;
   const gps = useGps(near, (x) => { const old = d.fixes[f.id]; if (!old || x.t - old.t > 60000) write((y) => { y.fixes[f.id] = x; (y.track[f.id] ??= []).push([Math.round(x.lat * 1e4) / 1e4, Math.round(x.lon * 1e4) / 1e4, x.t]); }); });
   const w = locate(f, l, d.took[f.id], gps.fix ?? d.fixes[f.id], t, d.landed[f.id]), late = slip(f, l), total = length(r), flying = w.phase === 'air';
@@ -73,8 +73,8 @@ export function GoFlight({ f }: { f: Flight }) {
         <div><span>{f.to.name}</span><b>{timeIn(arr, f.to.tz)}</b><em>{[l?.termTo ? `Terminal ${l.termTo}` : f.to.terminal, l?.gateTo && `Gate ${l.gateTo}`, l?.bag && `Belt ${l.bag}`].filter(Boolean).join(', ')}</em></div></div>
       {f.arrUnsure && !l && <p className="warn">{f.arrUnsure}</p>}
       {l?.inbound && !flying && w.phase !== 'landed' && <p className="inb"><Icon k="plane" /><span><b>Your plane {l.inbound.landed ? 'is here' : `is coming from ${l.inbound.from ?? 'elsewhere'}`}</b><br />{l.inbound.no}{l.inbound.eta && !l.inbound.landed ? `, due ${timeIn(l.inbound.eta, f.from.tz)}` : ''}</span></p>}
-      <p className="fresh">{l ? `You updated this ${ago(t - l.fetched)}.` : dep ? `Times from your ticket. ${dur(airTime(f, l))} in the air.` : 'Times from the booking.'}</p>
-      <div className="acts"><a className="pill" href={`https://www.flightaware.com/live/flight/${f.icao}`} target="_blank" rel="noreferrer">Check it live</a>{f.dep && <button className="pill" onClick={() => setEdit(!edit)}>It’s changed</button>}</div>
+      <p className="fresh">{l ? (l.mine ? `You updated this ${ago(t - l.fetched)}.` : `Live from FlightAware, ${ago(t - Math.max(l.fetched, seen))}${l.aircraft ? `. ${l.aircraft}${l.reg ? `, ${l.reg}` : ''}` : ''}.`) : net === 'off' ? <>Times from your ticket. <a className="link" href="#/setup">Turn on live flights</a></> : dep && dep - t > 46 * 3600000 ? `Times from your ticket. Live from two days before. ${dur(airTime(f, l))} in the air.` : dep ? `Times from your ticket. ${dur(airTime(f, l))} in the air.` : 'Times from the booking.'}</p>
+      <div className="acts"><a className="pill" href={`https://www.flightaware.com/live/flight/${f.icao}`} target="_blank" rel="noreferrer">See it on FlightAware</a>{f.dep && <button className="pill" onClick={() => setEdit(!edit)}>It’s changed</button>}</div>
       {edit && <Moved f={f} l={l} done={() => setEdit(false)} />}
       {!f.whose && w.phase !== 'landed' && !flying && !!dep && dep - t < 30 * 3600000 && <Ready f={f} l={l} />}
       {!f.whose && (flying || w.phase === 'waiting') && ahead.length > 0 && <section className="cabin"><p className="chat"><Mark /><span>{line}</span></p><h2>Waiting in {PLACE[ahead[0].city].name}</h2><div className="rail">{ahead.map((i) => <button key={i.id} onClick={(e) => { lift(i.id, e.currentTarget); goTo(`#/idea/${i.id}`); }}><Pic k={i.pic} zh={i.zh} /><b>{i.name}</b></button>)}</div></section>}

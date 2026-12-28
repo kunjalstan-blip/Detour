@@ -1,0 +1,24 @@
+name: Live flights
+# Asks FlightAware about your flights and leaves an encrypted answer on the `live` branch.
+on:
+  schedule: [{ cron: '7,17,27,37,47,57 * * * *' }]
+  workflow_dispatch:
+permissions: { contents: write, actions: write }
+concurrency: { group: live, cancel-in-progress: false }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      TRIP: '${{ secrets.TRIP }}'
+      AERO_KEY: '${{ secrets.AERO_KEY }}'
+      GH_TOKEN: '${{ github.token }}'
+      MONTHLY_CALLS: '700'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+        if: env.TRIP != ''
+      - run: npx esbuild live/run.ts --bundle --platform=node --format=esm --outfile=/tmp/live.mjs --log-level=error && node /tmp/live.mjs
+        if: env.TRIP != ''

@@ -39,9 +39,10 @@ export function plan(t: Trip, skipBefore = 0, moved: Record<string, { out?: numb
     }
     for (const x of stays(t)) if (x.cancel && dateIn(Date.parse(x.cancel), tz) === d.date) add('cancel', zoned(d.date, '12:10', tz), 2, { what: x.title }, { url: `#/stay/${x.id}` });
     // Awake only, nothing within 20 minutes of something more important, five at most.
-    const keep: Nudge[] = [];
+    // Flight days keep two of the five free, for delays and gates.
+    const keep: Nudge[] = [], cap = c.some((n) => n.f) ? CAP - 2 : CAP;
     for (const n of c.sort((a, b) => a.rank - b.rank || a.at - b.at)) {
-      if (keep.length >= CAP) break;
+      if (keep.length >= cap) break;
       if (!awake(t, n.at, tz) || n.at < skipBefore) continue;
       if (keep.some((k) => Math.abs(k.at - n.at) < 20 * MIN)) continue;
       keep.push(n);
