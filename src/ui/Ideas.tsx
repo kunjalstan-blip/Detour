@@ -1,0 +1,33 @@
+import { useState } from 'react';
+import { Back, Driver, Fit, Icon, Pic, Wipe, carry, lift, travel, useNow } from './bits';
+import { goTo, react, useStore, write } from './store';
+import { PLACE, type CityId } from '../content/lines';
+import { IDEAS, MOODS, amap, type Idea, type Mood } from '../content/ideas';
+import { pic, CREDITS } from '../content/pics';
+import { away } from './Now';
+import { niceDate, dateIn } from '../lib/clock';
+
+const CITIES: CityId[] = ['kunming', 'dali', 'banna', 'chengdu'];
+export function Ideas({ city }: { city: CityId }) {
+  const { trip, d } = useStore(), T = trip!, t = useNow(60000), [m, setM] = useState<Mood | 'Kept' | ''>(''), p = PLACE[city], all = IDEAS.filter((i) => i.city === city), list = all.filter((i) => !m || (m === 'Kept' ? d.want[i.id] || d.been[i.id] : i.mood === m)), kept = all.some((i) => d.want[i.id] || d.been[i.id]);
+  const day = (id: string) => { const x = Object.entries(T.loose ?? {}).find(([k, v]) => v.includes(id) && k >= dateIn(t, T.tz)); return x ? niceDate(x[0]).split(',')[0].split(' ')[0] : ''; };
+  return <main className="ideas">
+    <nav className="cities" aria-label="Places">{CITIES.map((c) => <a key={c} href={`#/ideas/${c}`} aria-current={c === city ? 'true' : undefined} lang="zh" aria-label={PLACE[c].name}>{PLACE[c].hz}</a>)}</nav>
+    <header key={city}><div className={`window n${p.hz.length}`} lang="zh" aria-hidden="true" style={{ backgroundImage: `url(${pic(p.day[0])})` }}>{p.hz}</div><Fit max={96}>{p.name}</Fit><p className="lead">In no order. Skip all of it if the noodles are good.</p></header>
+    <div className="chips" role="group" aria-label="Filter">{([...MOODS.filter((x) => all.some((i) => i.mood === x)), ...(kept ? ['Kept'] : [])] as (Mood | 'Kept')[]).map((x) => <button key={x} aria-pressed={m === x} onClick={() => setM(m === x ? '' : x)}>{x}</button>)}</div>
+    <div className="wall" key={m}>{list.map((i) => <a key={i.id} href={`#/idea/${i.id}`} className={d.been[i.id] ? 'been' : ''} onClick={(e) => lift(i.id, e.currentTarget)}><Wipe><Pic k={i.pic} zh={i.zh} style={carry(i.id)} />{d.want[i.id] && !d.been[i.id] ? <i className="mk"><Icon k="heart" solid /></i> : d.been[i.id] ? <i className="mk"><Icon k="check" /></i> : null}</Wipe><b>{i.name}</b><span>{i.hook}</span><small>{[away(T, i, t), day(i.id) && `loosely ${day(i.id)}`].filter(Boolean).join(', ')}</small></a>)}</div>
+  </main>;
+}
+export function IdeaPage({ i }: { i: Idea }) {
+  const { trip, d } = useStore(), t = useNow(60000), want = !!d.want[i.id], been = !!d.been[i.id], [drv, setD] = useState(false), near = IDEAS.filter((x) => x.city === i.city && x.id !== i.id).sort((a, b) => Math.hypot(a.lat - i.lat, a.lon - i.lon) - Math.hypot(b.lat - i.lat, b.lon - i.lon)).slice(0, 4);
+  const facts: [string, string | undefined][] = [['Best light', i.light], ['Takes', i.time], ['Order', i.eat], ['From where you sleep', away(trip!, i, t)], ['Good to know', i.know]];
+  return <main className="one"><div className="lead-photo"><Pic k={i.pic} zh={i.zh} style={{ viewTransitionName: 'travel' }} /><Back to={travel.from || `#/ideas/${i.city}`} />{i.cap && <small className="cap">{i.cap}</small>}</div>
+    <div className="text"><p className="zh" lang="zh">{i.zh}</p><Fit max={84} as="h1">{i.name}</Fit><p className="hook">{i.hook}</p><p>{i.about}</p>
+      <dl>{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <div className="acts"><button className="pill" aria-pressed={want} onClick={() => { write((x) => { if (want) delete x.want[i.id]; else x.want[i.id] = t; }); if (!want) react('want'); }}><Icon k="heart" solid={want} />{want ? 'Kept' : 'Keep'}</button><button className="pill" aria-pressed={been} onClick={() => { write((x) => { if (been) delete x.been[i.id]; else x.been[i.id] = t; }); if (!been) react('been'); }}><Icon k="check" />{been ? 'Been' : 'We went'}</button><a className="pill" href={amap(i)} target="_blank" rel="noreferrer">Open in Amap</a><button className="pill" onClick={() => setD(true)}>Show the driver</button></div>
+    </div>
+    <section className="near"><h2>While you’re over there</h2><div className="rail">{near.map((x) => <button key={x.id} onClick={(e) => { lift(x.id, e.currentTarget); goTo(`#/idea/${x.id}`); }}><Pic k={x.pic} zh={x.zh} /><b>{x.name}</b></button>)}</div></section>
+    {drv && <Driver zh={i.zh} en={i.name} close={() => setD(false)} />}
+  </main>;
+}
+export function Credits() { return <main className="page credits"><header className="head"><Back to="#/setup" /><h1>Photos</h1></header><p className="lead">Every place photo, and who took it. Yours take over in the book.</p><dl>{CREDITS.map(([k, t, b, l]) => <div key={k}><dt>{t}</dt><dd>{b}, {l}</dd></div>)}</dl><p className="lead">From Wikimedia Commons, cropped. Licence texts: creativecommons.org/licenses.</p></main>; }

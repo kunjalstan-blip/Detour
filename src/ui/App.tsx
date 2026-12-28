@@ -1,0 +1,53 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Fit, Mark, Pic, calm, travel, useNow } from './bits';
+import { set, setTrip, useStore, wake } from './store';
+import { Now, isNight } from './Now';
+import { Credits, IdeaPage, Ideas } from './Ideas';
+import { GoFlight, GoTrain } from './Go';
+import { Booked, StayPage } from './Booked';
+import { Book, Night, Setup } from './Book';
+import { cityAt, isTrip, nextCity, today } from '../lib/trip';
+import { PLACE, type CityId } from '../content/lines';
+import { idea } from '../content/ideas';
+import { isRehearsing, jumpTo, timeIn, now, niceDate, dateIn } from '../lib/clock';
+
+const PV = import.meta.env.VITE_PREVIEW;
+const NAV = [['#/', 'Now'], ['#/ideas', 'Ideas'], ['#/booked', 'Booked'], ['#/book', 'Book']] as const;
+const JUMP = __PV__?.jump ?? [];
+const deep = (h: string) => /^#\/(idea\/|stay|go|night|setup|credits)/.test(h), at: Record<string, number> = {};
+
+const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone;
+
+export function App() {
+  const s = useStore(), [h, setH] = useState(PV ? '#/' : location.hash || '#/'), cur = useRef(h), [err, setErr] = useState(''), t = useNow(60000);
+  useEffect(() => {
+    // Every move between screens can carry a photo with it.
+    const move = (u: string) => {
+      const from = cur.current; if (u === from) return; at[from] = scrollY; cur.current = u; if (!deep(from)) travel.from = from; const y = deep(from) && !deep(u) ? at[u] ?? 0 : 0;
+      const swap = () => { flushSync(() => setH(u)); scrollTo(0, y); }, d = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } };
+      if (d.startViewTransition && !calm()) void d.startViewTransition(swap).finished.catch(() => {}).then(() => { if (!deep(u)) { travel.id = ''; document.querySelectorAll<HTMLElement>('.ph').forEach((x) => { x.style.viewTransitionName = ''; }); } }); else swap();
+    };
+    if (!PV) { const f = () => move(location.hash || '#/'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }
+    // The preview runs inside another page, so it keeps its own place.
+    const g = (e: Event) => move((e as CustomEvent<string>).detail), k = (e: MouseEvent) => { const a = (e.target as Element).closest?.('a[href^="#/"]'); if (a) { e.preventDefault(); move(a.getAttribute('href')!); } };
+    addEventListener('goto', g); addEventListener('click', k); return () => { removeEventListener('goto', g); removeEventListener('click', k); };
+  }, []);
+  const T = s.trip, here: CityId = T ? cityAt(T, t) : 'home', [, page, id = ''] = h.split('/'), it = T?.items.find((i) => i.id === id), pl = page === 'idea' ? idea(id) : undefined;
+  const wants = ((page === 'ideas' && id in PLACE ? id : here === 'home' || here === 'sky' ? (T && nextCity(T, t)?.city) || 'kunming' : here) as CityId);
+  const look: CityId = page === 'ideas' ? wants : pl ? pl.city : it?.kind === 'stay' ? it.city : it?.kind === 'flight' ? 'sky' : it?.kind === 'train' ? (it.id === 't1' ? 'dali' : 'banna') : here, p = PLACE[look], night = !!T && isNight(here, t, today(T, t)?.tz ?? T.days[0].tz ?? T.tz) && (look === here || page === 'go');
+  const css = { ['--field' as string]: night ? (look === 'sky' ? '#0a1a4a' : look === 'home' ? '#3a2b00' : `color-mix(in oklab, ${p.field} 62%, #000)`) : p.field, ['--ink' as string]: night ? '#ffffff' : p.ink, ['--pop' as string]: night && look === 'home' ? '#ffc21a' : p.pop, ['--popink' as string]: night && look === 'home' ? '#1a1200' : p.popInk };
+  useLayoutEffect(() => { for (const [k, v] of Object.entries(css)) document.documentElement.style.setProperty(k, v); }, [look, night]);
+  if (!s.ready) return null;
+  if (!T) return <main className="welcome"><Pic k="lake" /><div><Mark cls="big" /><Fit max={96}>Detour</Fit>{inBrowser() ? <p>First, tap Share, then Add to Home Screen, and open it from there. Anything loaded here in Safari stays in Safari.</p> : <p>Load your trip file and it all appears: flights, hotels, and a pile of places you might like. It stays on this phone.</p>}<label className="pill solid wide">Choose detour-trip.json<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then((x) => { const j = JSON.parse(x); if (!isTrip(j)) throw 0; return setTrip(j); }).catch(() => setErr('That isn’t a Detour trip file. Look for detour-trip.json in Files.')); }} /></label>{err && <p role="status">{err}</p>}</div></main>;
+  const view = pl ? <IdeaPage i={pl} key={id} /> : it?.kind === 'stay' ? <StayPage s={it} key={id} /> : it?.kind === 'flight' ? <GoFlight f={it} key={id} /> : it?.kind === 'train' ? <GoTrain r={it} key={id} /> : page === 'ideas' ? <Ideas city={wants} /> : page === 'booked' ? <Booked /> : page === 'book' ? <Book /> : page === 'night' ? <Night /> : page === 'setup' ? <Setup /> : page === 'credits' ? <Credits /> : <Now key={here} />;
+  const tab = page === 'ideas' || pl ? 1 : ['booked', 'stay', 'go', 'setup', 'credits'].includes(page) ? 2 : ['book', 'night'].includes(page) ? 3 : 0;
+  return <div className={`app ${night ? 'night-time' : ''}`}>
+    {PV && <div className="jump" role="group" aria-label="Jump to a moment">{JUMP.map(([n, a, u]) => <button key={n} onClick={() => { jumpTo(a + '+08:00'); set({ toast: null }); dispatchEvent(new CustomEvent('goto', { detail: u })); scrollTo(0, 0); }}>{n}</button>)}</div>}
+    {!PV && isRehearsing() && <button className="rehearse" onClick={() => void wake()}>Rehearsing {niceDate(dateIn(now(), 'Asia/Shanghai'))}, {timeIn(now(), 'Asia/Shanghai')} China. Tap to stop</button>}
+    {view}
+    <nav className="tabs" style={{ ['--n' as string]: tab }}><i aria-hidden="true" />{NAV.map(([u, n], i) => <a key={u} href={u} aria-current={i === tab ? 'page' : undefined}>{n}</a>)}</nav>
+    {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark /><p>{s.toast.text}</p></div>}
+    <label className="sr" aria-hidden="true"><input id="tick" type="checkbox" tabIndex={-1} {...{ switch: '' }} readOnly /></label>
+  </div>;
+}

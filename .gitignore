@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-preview
+# Your trip, your photos, your tests against them. Never in the repository.
+private
+detour-trip*.json
+detour-backup*.zip
+.env*
+*.vars

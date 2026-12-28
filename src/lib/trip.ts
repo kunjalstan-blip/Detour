@@ -1,0 +1,47 @@
+import type { CityId } from '../content/lines';
+import { dateIn, now } from './clock';
+
+export interface Port { code: string; name: string; lat: number; lon: number; tz: string; terminal?: string }
+export interface Base { id: string; date: string; title: string; note?: string; whose?: 'mum' }
+export interface Flight extends Base { kind: 'flight'; no: string; icao: string; from: Port; to: Port; dep?: string; arr: string; arrUnsure?: string; ref?: string; seat?: string; track?: boolean; /** Minutes before departure to set off, when 3 hours isn't enough. */ lead?: number }
+export interface Train extends Base { kind: 'train'; no?: string; from: Port; to: Port; dep?: string; arr?: string; booked: boolean; window?: string; seat?: string; ref?: string; line: [string, number, number][] }
+export interface Stay extends Base { kind: 'stay'; nights: number; city: CityId; address?: string; zh?: string; zhAddr?: string; phone?: string; ref?: string; booked: string; lat?: number; lon?: number; photo?: string; cap?: string; room?: string; food?: string; checkIn?: string; checkOut?: string; cancel?: string; perks?: string[] }
+export type Item = Flight | Train | Stay;
+export interface Trip {
+  v: 1; title: string; tz: string;
+  mum: { from: string; to: string }; photos: { from: string; to: string };
+  sleep: { from: string; to: string }; wake: Record<string, string>; bed: Record<string, string>;
+  days: { date: string; city: CityId; title: string; tz?: string }[];
+  cities: { id: CityId; name: string; arrive: string; leave: string }[];
+  places: { name: string; city: CityId; lat: number; lon: number; km: number }[];
+  /** Places you've loosely thought of for a day. No times, no order. */
+  loose?: Record<string, string[]>;
+  /** Private pictures, as data. */
+  pics?: Record<string, string>;
+  items: Item[];
+}
+export const isTrip = (x: unknown): x is Trip => !!x && typeof x === 'object' && (x as Trip).v === 1 && Array.isArray((x as Trip).items) && Array.isArray((x as Trip).days);
+
+export const day = (t: Trip, date: string) => t.days.find((d) => d.date === date);
+export function today(t: Trip, at = now()) {
+  // The day in the zone you're actually in on that day.
+  for (const d of t.days) if (dateIn(at, d.tz ?? t.tz) === d.date) return d;
+  return undefined;
+}
+export const start = (i: Item) => (i.kind === 'stay' ? Date.parse(`${i.date}T${i.checkIn ?? '15:00'}:00+08:00`) : Date.parse(i.dep ?? i.arr ?? i.date + 'T12:00+08:00'));
+export const withMum = (t: Trip, at = now()) => at >= Date.parse(t.mum.from) && at <= Date.parse(t.mum.to);
+export const cityAt = (t: Trip, at = now()): CityId => t.cities.find((c) => at >= Date.parse(c.arrive) && at < Date.parse(c.leave))?.id ?? today(t, at)?.city ?? 'home';
+export const myFlights = (t: Trip) => t.items.filter((i): i is Flight => i.kind === 'flight');
+export const trains = (t: Trip) => t.items.filter((i): i is Train => i.kind === 'train');
+export const upcoming = (t: Trip, at = now()) => t.items.filter((i) => i.kind !== 'stay' && start(i) > at - 15 * 60000 && !(i.kind === 'train' && !i.dep)).sort((a, b) => start(a) - start(b));
+const plus = (d: string, n: number) => new Date(Date.parse(d + 'T00:00Z') + n * 86400000).toISOString().slice(0, 10);
+export const stays = (t: Trip) => t.items.filter((i): i is Stay => i.kind === 'stay').sort((a, b) => a.date.localeCompare(b.date));
+export const lastDay = (s: Stay) => plus(s.date, s.nights);
+/** Where you sleep tonight. Before 5 in the morning, tonight is still last night. */
+export function tonight(t: Trip, at = now()) { const d = dateIn(at - 5 * 3600000, t.tz); return stays(t).find((s) => s.date <= d && d < lastDay(s)); }
+/** The hotel you're leaving today, if it's a moving day and still morning. */
+export function leaving(t: Trip, at = now()) { const d = dateIn(at, t.tz); return stays(t).find((s) => lastDay(s) === d && at < Date.parse(`${d}T12:30:00+08:00`)); }
+/** The next different place on the trip. */
+export function nextCity(t: Trip, at = now()) { const here = cityAt(t, at), c = t.cities.find((x) => Date.parse(x.arrive) > at && x.id !== here); return c && { city: c.id, date: dateIn(Date.parse(c.arrive), t.tz) }; }
+/** A train you still need to buy, if it's the next thing or sooner. */
+export const unbooked = (t: Trip, at = now()) => trains(t).find((r) => !r.dep && r.date >= dateIn(at, t.tz));
