@@ -1,10 +1,10 @@
 import type { Flight } from './trip';
 import { type LL, along, km, project } from './geo';
 
-/** What VariFlight says for one flight (all times epoch ms). Every field can be missing. */
+/** What FlightAware or VariFlight says for one flight (all times epoch ms). Every field can be missing. */
 export interface Live {
   /** Typed in by you, rather than looked up. */
-  mine?: boolean; key: string; fetched: number; status?: string; cancelled?: boolean; diverted?: boolean;
+  mine?: boolean; src?: 'FlightAware' | 'VariFlight'; key: string; fetched: number; status?: string; cancelled?: boolean; diverted?: boolean;
   out?: number; outSched?: number; outAct?: number; off?: number; offAct?: number; on?: number; onAct?: number; in?: number; inSched?: number; inAct?: number;
   gate?: string; term?: string; gateTo?: string; termTo?: string; bag?: string; aircraft?: string; reg?: string;
   inbound?: { no?: string; from?: string; to?: string; status?: string; eta?: number; landed?: boolean; seen?: number };
@@ -62,7 +62,7 @@ export function locate(f: Flight, l: Live | undefined, took: number | undefined,
 function gps(r: LL[], fix: Fix, t: number, off: number | undefined, air: number): Where {
   const { f } = project(r, [fix.lat, fix.lon]);
   const left = fix.kmh && fix.kmh > 300 ? ((1 - f) * r.slice(1).reduce((s, p, i) => s + km(r[i], p), 0) * 3600000) / fix.kmh + 6 * 60000 : (1 - f) * air;
-  return { phase: 'air', source: 'GPS', f, p: [fix.lat, fix.lon], brg: along(r, f).brg, left, eta: t + left, kmh: fix.kmh, alt: fix.alt, off };
+  return { phase: 'air', source: 'GPS', fixAge: Math.max(0, t - fix.t), f, p: [fix.lat, fix.lon], brg: along(r, f).brg, left, eta: t + left, kmh: fix.kmh, alt: fix.alt, off };
 }
 /** Slower at both ends, steady in the middle: climb and descent. */
 function ease(x: number) { const v = Math.max(0, Math.min(1, x)); const a = 0.06; const area = 1 - a; return v < a ? (v * v) / (2 * a) / area : v > 1 - a ? 1 - ((1 - v) * (1 - v)) / (2 * a) / area : (v - a / 2) / area; }

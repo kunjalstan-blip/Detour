@@ -1,23 +1,42 @@
 name: Live flights
-# Asks VariFlight about your flights and leaves an encrypted answer on the `live` branch.
+# Asks FlightAware about your flights and leaves an encrypted answer on the `live` branch.
+# GitHub's own timer often skips new repositories, so each run lines up the next one. Between runs it waits in the
+# `pause` environment, whose 30 minute wait timer (Settings, Environments, pause) uses no machine at all.
 on:
-  schedule: [{ cron: '7,17,27,37,47,57 * * * *' }]
+  schedule: [{ cron: '13,43 * * * *' }]
   workflow_dispatch:
+    inputs:
+      at: { description: Leave this empty, required: false, default: '' }
 permissions: { contents: write, actions: write }
-concurrency: { group: live, cancel-in-progress: false }
 jobs:
+  pause:
+    if: inputs.at != ''
+    runs-on: ubuntu-latest
+    environment: pause
+    timeout-minutes: 40
+    outputs: { timer: '${{ steps.t.outputs.timer }}' }
+    env: { AT: '${{ inputs.at }}' }
+    steps:
+      - id: t
+        # No timer set up yet? Wait here instead, so the chain never spins.
+        run: |
+          went=$(( $(date +%s) - ${AT//[^0-9]/} ))
+          if [ "$went" -lt 300 ]; then echo "timer=no" >> "$GITHUB_OUTPUT"; echo "::warning::The pause has no wait timer. Settings, Environments, pause: set it to 30 minutes."; sleep 1500; fi
   live:
+    needs: pause
+    if: ${{ !cancelled() && needs.pause.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    concurrency: { group: live, cancel-in-progress: false }
     env:
       TRIP: '${{ secrets.TRIP }}'
+      AERO_KEY: '${{ secrets.AERO_KEY }}'
       VARIFLIGHT_KEY: '${{ secrets.VARIFLIGHT_KEY }}'
+      TIMER: '${{ needs.pause.outputs.timer }}'
       GH_TOKEN: '${{ github.token }}'
+      MONTHLY_CALLS: '700' # inside FlightAware's free $5 a month
       LOOKUPS: '98' # a new VariFlight account comes with 100, once
     steps:
-      # 401 is the right answer here: reached it, no key given.
-      - run: |
-          curl -s -m 30 -o /dev/null -w 'VariFlight answers %{http_code}\n' -X POST https://ai.variflight.com/servers/aviation/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' || true
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
@@ -25,3 +44,14 @@ jobs:
         if: env.TRIP != ''
       - run: npx esbuild live/run.ts --bundle --platform=node --format=esm --outfile=/tmp/live.mjs --log-level=error && node /tmp/live.mjs
         if: env.TRIP != ''
+      - name: Line up the next check
+        if: always() && env.TRIP != ''
+        run: |
+          [ -f /tmp/over ] && exit 0
+          for i in 1 2 3 4 5; do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" -w live.yml -L 30 --json databaseId,status --jq "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID)] | length") || { sleep 20; continue; }
+            if [ "$n" != 0 ]; then echo "The next check is already waiting."; exit 0; fi
+            gh workflow run live.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f at="$(date +%s)" && exit 0
+            sleep 20
+          done
+          exit 1

@@ -37,7 +37,7 @@ export function shape(f: VF, w: Want, now: number): Live {
   const out = outAct ?? (offAct && Math.abs((est ?? 0) - offAct) > H ? offAct : est);
   let land = r('FlightArrtimeReadyDate'); // sometimes left at the old time when the departure has already moved
   if (!land || (out && outSched && inSched && land < out + (inSched - outSched) * 0.6)) land = inSched && out && outSched ? inSched + out - outSched : inSched;
-  return { key: w.key, fetched: now, status: st, cancelled: st === 'Cancelled', diverted: odd, outSched, out, outAct, off: offAct, offAct, on: onAct ?? land, onAct, inSched, in: inAct ?? onAct ?? land, inAct,
+  return { key: w.key, src: 'VariFlight', fetched: now, status: st, cancelled: st === 'Cancelled', diverted: odd, outSched, out, outAct, off: offAct, offAct, on: onAct ?? land, onAct, inSched, in: inAct ?? onAct ?? land, inAct,
     gate: s('BoardGate'), term: term('FlightHTerminal'), termTo: term('FlightTerminal'), bag: s('BaggageID'), aircraft: s('generic') ?? s('ftype'), reg: s('AircraftNumber') };
 }
 export class Vari {

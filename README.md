@@ -13,18 +13,27 @@ A travel companion that lives on your phone: where you are, where you sleep, wha
 
 ## Live flights
 
-A scheduled job in this repository (`.github/workflows/live.yml`) asks [VariFlight](https://ai.variflight.com) about your flights and leaves the answer, encrypted, on a branch called `live`. Only the phone that made the setup code can read it. Changes also go straight to the phone as an alert, and the alert carries the new times.
+A job in this repository (`.github/workflows/live.yml`) asks FlightAware about your flights and leaves the answer, encrypted, on a branch called `live`. Only the phone that made the setup code can read it. Changes also go straight to the phone as an alert, and the alert carries the new times.
 
-Two repository secrets, both added by you (Settings, Secrets and variables, Actions):
+Repository secrets, added by you (Settings, Secrets and variables, Actions):
 
-- `VARIFLIGHT_KEY`: a VariFlight AI Open Platform key. Free to make, no card.
+- `AERO_KEY`: a FlightAware AeroAPI key, Personal plan.
 - `TRIP`: the code the app gives you in Setup, Live flights. It holds flight numbers, airports, dates, sleeping hours and the key to the answers. Treat it like a password.
+- `VARIFLIGHT_KEY`, optional: a [VariFlight](https://ai.variflight.com) key, for flights FlightAware can't find. A new account has 100 lookups and needs no card.
 
-Then Actions, Live flights, **Run workflow**. A test alert says it works. The job never prints anything about the trip, and switches itself off after the last flight.
+Then Actions, Live flights, **Run workflow**, leaving the box empty. A test alert says it works. The job never prints anything about the trip, stops at 700 FlightAware lookups a month, and switches itself off after the last flight.
 
-A new VariFlight account comes with 100 lookups, once. The job plans about nine per flight, closer together as departure nears, asks again when a flight is overdue, keeps some back for every flight still to come, and stops at 98. GitHub starts scheduled jobs when it can, often some minutes late; from four hours before a flight the job stays awake.
+**The pause.** GitHub's own timer often skips new repositories, so each run lines up the next. Between runs it waits in an environment called `pause`, made by the first run. Give it a 30 minute wait timer (Settings, Environments, pause), so waiting uses no machine. When a flight is close the job stays awake and looks every 10 to 30 minutes.
+
+## In the air and on foot
+
+- **The view.** During a flight the map becomes a 3D scene: the plane, a cabin window, or the whole route, lit by the real position of the sun. It runs offline. Your place comes from the phone's GPS, marked GPS, or from takeoff time and route, marked Estimated.
+- **Out of the window.** Towns, seas and mountains coming up, and which side to look.
+- **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The Amap buttons open Amap with your position, only when tapped.
 
 ## What it can't do
+
+- Follow you while it's closed. iPhones only give web apps a position while they're on screen.
 
 - Calendar reminders stay at ticket times. Live flights tell you if something moves; "It's changed" lets you type it in.
 - Hotel positions are approximate, so distances are a straight-line guide. Sunrise and sunset ignore mountains.
@@ -34,5 +43,7 @@ A new VariFlight account comes with 100 lookups, once. The job plans about nine 
 `npm ci`, `npm run dev`. Pushing to `main` builds and publishes (Settings, Pages, Source: GitHub Actions). `src/content` holds the places, lines and photo credits; `src/lib` the engine; `src/ui` the screens; `live` the flight job. Keep trip files in `private/`, which git ignores.
 
 ## Photos and fonts
+
+Earth imagery: NASA Blue Marble and Black Marble via NASA GIBS (public domain). Towns: GeoNames, CC BY 4.0. Clouds are generated.
 
 Place photos come from Wikimedia Commons; authors and licences are listed in the app under Setup, Photos, and in `src/content/pics.ts`. Fonts: Archivo and ZCOOL QingKe HuangYou, SIL Open Font License.

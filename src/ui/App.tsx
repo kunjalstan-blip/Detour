@@ -5,6 +5,8 @@ import { set, setTrip, useStore, wake } from './store';
 import { Now, isNight } from './Now';
 import { Credits, IdeaPage, Ideas } from './Ideas';
 import { GoFlight, GoTrain } from './Go';
+import { Around } from './Around';
+import { usePing } from './ping';
 import { Booked, StayPage } from './Booked';
 import { Book, Night, Setup } from './Book';
 import { cityAt, isTrip, nextCity, today } from '../lib/trip';
@@ -15,7 +17,7 @@ import { isRehearsing, jumpTo, timeIn, now, niceDate, dateIn } from '../lib/cloc
 const PV = import.meta.env.VITE_PREVIEW;
 const NAV = [['#/', 'Now'], ['#/ideas', 'Ideas'], ['#/booked', 'Booked'], ['#/book', 'Book']] as const;
 const JUMP = __PV__?.jump ?? [];
-const deep = (h: string) => /^#\/(idea\/|stay|go|night|setup|credits)/.test(h), at: Record<string, number> = {};
+const deep = (h: string) => /^#\/(idea\/|stay|go|night|setup|credits|around)/.test(h), at: Record<string, number> = {};
 
 const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone;
 
@@ -36,18 +38,19 @@ export function App() {
   const T = s.trip, here: CityId = T ? cityAt(T, t) : 'home', [, page, id = ''] = h.split('/'), it = T?.items.find((i) => i.id === id), pl = page === 'idea' ? idea(id) : undefined;
   const wants = ((page === 'ideas' && id in PLACE ? id : here === 'home' || here === 'sky' ? (T && nextCity(T, t)?.city) || 'kunming' : here) as CityId);
   const look: CityId = page === 'ideas' ? wants : pl ? pl.city : it?.kind === 'stay' ? it.city : it?.kind === 'flight' ? 'sky' : it?.kind === 'train' ? (it.id === 't1' ? 'dali' : 'banna') : here, p = PLACE[look], night = !!T && isNight(here, t, today(T, t)?.tz ?? T.days[0].tz ?? T.tz) && (look === here || page === 'go');
+  usePing(T, t);
   const css = { ['--field' as string]: night ? (look === 'sky' ? '#0a1a4a' : look === 'home' ? '#3a2b00' : `color-mix(in oklab, ${p.field} 62%, #000)`) : p.field, ['--ink' as string]: night ? '#ffffff' : p.ink, ['--pop' as string]: night && look === 'home' ? '#ffc21a' : p.pop, ['--popink' as string]: night && look === 'home' ? '#1a1200' : p.popInk };
   useLayoutEffect(() => { for (const [k, v] of Object.entries(css)) document.documentElement.style.setProperty(k, v); }, [look, night]);
   if (!s.ready) return null;
   if (!T) return <main className="welcome"><Pic k="lake" /><div><Mark cls="big" /><Fit max={96}>Detour</Fit>{inBrowser() ? <p>First, tap Share, then Add to Home Screen, and open it from there. Anything loaded here in Safari stays in Safari.</p> : <p>Load your trip file and it all appears: flights, hotels, and a pile of places you might like. It stays on this phone.</p>}<label className="pill solid wide">Choose detour-trip.json<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then((x) => { const j = JSON.parse(x); if (!isTrip(j)) throw 0; return setTrip(j); }).catch(() => setErr('That isn’t a Detour trip file. Look for detour-trip.json in Files.')); }} /></label>{err && <p role="status">{err}</p>}</div></main>;
-  const view = pl ? <IdeaPage i={pl} key={id} /> : it?.kind === 'stay' ? <StayPage s={it} key={id} /> : it?.kind === 'flight' ? <GoFlight f={it} key={id} /> : it?.kind === 'train' ? <GoTrain r={it} key={id} /> : page === 'ideas' ? <Ideas city={wants} /> : page === 'booked' ? <Booked /> : page === 'book' ? <Book /> : page === 'night' ? <Night /> : page === 'setup' ? <Setup /> : page === 'credits' ? <Credits /> : <Now key={here} />;
+  const view = pl ? <IdeaPage i={pl} key={id} /> : it?.kind === 'stay' ? <StayPage s={it} key={id} /> : it?.kind === 'flight' ? <GoFlight f={it} key={id} /> : it?.kind === 'train' ? <GoTrain r={it} key={id} /> : page === 'ideas' ? <Ideas city={wants} /> : page === 'booked' ? <Booked /> : page === 'book' ? <Book /> : page === 'night' ? <Night /> : page === 'setup' ? <Setup /> : page === 'credits' ? <Credits /> : page === 'around' ? <Around /> : <Now key={here} />;
   const tab = page === 'ideas' || pl ? 1 : ['booked', 'stay', 'go', 'setup', 'credits'].includes(page) ? 2 : ['book', 'night'].includes(page) ? 3 : 0;
   return <div className={`app ${night ? 'night-time' : ''}`}>
     {PV && <div className="jump" role="group" aria-label="Jump to a moment">{JUMP.map(([n, a, u]) => <button key={n} onClick={() => { jumpTo(a + '+08:00'); set({ toast: null }); dispatchEvent(new CustomEvent('goto', { detail: u })); scrollTo(0, 0); }}>{n}</button>)}</div>}
     {!PV && isRehearsing() && <button className="rehearse" onClick={() => void wake()}>Rehearsing {niceDate(dateIn(now(), 'Asia/Shanghai'))}, {timeIn(now(), 'Asia/Shanghai')} China. Tap to stop</button>}
     {view}
     <nav className="tabs" style={{ ['--n' as string]: tab }}><i aria-hidden="true" />{NAV.map(([u, n], i) => <a key={u} href={u} aria-current={i === tab ? 'page' : undefined}>{n}</a>)}</nav>
-    {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark /><p>{s.toast.text}</p></div>}
+    {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark />{s.toast.u ? <a href={s.toast.u} onClick={() => set({ toast: null })}>{s.toast.text}</a> : <p>{s.toast.text}</p>}</div>}
     <label className="sr" aria-hidden="true"><input id="tick" type="checkbox" tabIndex={-1} {...{ switch: '' }} readOnly /></label>
   </div>;
 }

@@ -16,11 +16,13 @@ export interface Diary {
   nights: Record<string, Night>;
   took: Record<string, number>; landed: Record<string, number>; ready: Record<string, number>;
   fixes: Record<string, Fix>; track: Record<string, [number, number, number][]>;
+  /** Suggestions waved away, and when. Location switched on. How many hellos today. */
+  no?: Record<string, number>; loc?: boolean; hello?: { day: string; ids: string[] };
 }
 const empty = (): Diary => ({ want: {}, been: {}, nights: {}, took: {}, landed: {}, ready: {}, fixes: {}, track: {} });
 /** Where live flights stand. `off` until set up; `wait` until the first answer arrives. */
 export type Net = 'quiet' | 'off' | 'wait' | 'ok' | 'fail' | 'nokey' | 'badkey' | 'spent' | 'wrong';
-interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; test?: [number, number]; toast: { text: string; id: number } | null; safe: boolean }
+interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; /** Where the phone is, while the app is open. Never saved, except along a flight. */ here?: Fix & { pretend?: boolean }; gps?: 'on' | 'denied' | 'lost'; test?: [number, number, string]; timer?: boolean; toast: { text: string; id: number; u?: string } | null; safe: boolean }
 let s: S = { ready: false, trip: null, d: empty(), live: {}, net: 'off', seen: 0, toast: null, safe: true };
 const subs = new Set<() => void>();
 export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
@@ -41,8 +43,22 @@ export function write(f: (d: Diary) => void) {
 }
 addEventListener('pagehide', () => { if (s.ready) void save('diary', s.d); });
 
+let watch = 0;
+/** Follow the phone while the app is on screen. A web app can't do this once it's closed. */
+function follow() {
+  const want = !!s.d.loc && !document.hidden && !__PV__ && !isRehearsing() && !!navigator.geolocation; if (want === !!watch) return;
+  if (!want) { navigator.geolocation.clearWatch(watch); watch = 0; return; }
+  watch = navigator.geolocation.watchPosition((p) => {
+    const c = p.coords, t = p.timestamp || Date.now(), fix: Fix = { lat: c.latitude, lon: c.longitude, t, acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined }; set({ here: fix, gps: 'on' });
+    // In the air, whatever screen you're on, the flight keeps its position.
+    const f = (fix.kmh ?? 0) > 200 ? s.trip?.items.find((i) => i.kind === 'flight' && !i.whose && i.dep && t > Date.parse(i.dep) - 1200000 && t < Date.parse(i.arr) + 10800000) : undefined, old = f && s.d.fixes[f.id]; if (f && (!old || t - old.t > 60000)) write((y) => { y.fixes[f.id] = fix; (y.track[f.id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); });
+  }, (e) => set({ gps: e.code === 1 ? 'denied' : 'lost' }), { enableHighAccuracy: true, maximumAge: 10000, timeout: 40000 });
+}
+document.addEventListener('visibilitychange', follow);
+export function locateMe(on: boolean) { write((x) => { x.loc = on; }); if (!on) set({ here: undefined, gps: undefined }); follow(); }
+
 let tid = 0;
-export const say = (text: string) => { const id = ++tid; set({ toast: { text, id } }); setTimeout(() => { if (s.toast?.id === id) set({ toast: null }); }, 2600); };
+export const say = (text: string, u?: string, ms = 2600) => { const id = ++tid; set({ toast: { text, id, u } }); setTimeout(() => { if (s.toast?.id === id) set({ toast: null }); }, ms); };
 export function react(k: keyof typeof REACT) { say(pick(REACT[k])); buzz(); }
 /** iPhones only give web apps a tick through a real switch; elsewhere, vibrate. */
 export function buzz() { try { if (navigator.vibrate) { navigator.vibrate(12); return; } document.getElementById('tick')?.click(); } catch { /* no haptics here */ } }
@@ -60,7 +76,7 @@ let busy = false;
 export async function refresh() {
   if (__PV__ || busy || !s.trip || isRehearsing()) return; const l = await link.load(); if (!l?.copied) return set({ net: 'off' });
   busy = true;
-  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: r.err === 'fail' ? 'quiet' : (r.err as Net) ?? 'ok', test: r.test }); await save('live', { live, seen }); } } catch { set({ net: 'fail' }); }
+  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: r.err === 'fail' ? 'quiet' : (r.err as Net) ?? 'ok', test: r.test, timer: r.timer }); await save('live', { live, seen }); } } catch { set({ net: 'fail' }); }
   busy = false;
 }
 /** An alert may have brought newer times than the web did. */
@@ -72,10 +88,10 @@ export async function boot(pv?: Preview | null) {
     void navigator.storage?.persist?.();
   } catch { set({ safe: false }); }
   if (!s.trip && isTrip(pv?.trip)) set({ trip: pv.trip });
-  if (pv) { jumpTo(pv.at); s.d.took[pv.took[0]] = Date.parse(pv.took[1]); }
+  if (pv) { jumpTo(pv.at); for (const [k, v] of pv.took) s.d.took[k] = Date.parse(v); }
   ownPics(s.trip?.pics); set({ ready: true });
   if (pv) return;
-  void pack(); void refresh();
+  void pack(); void refresh(); follow();
   const look = () => { if (document.visibilityState === 'visible') void reread().then(refresh); };
   document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 4 * 60000);
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) goTo(e.data.go); void reread(); });

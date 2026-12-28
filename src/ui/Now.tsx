@@ -9,6 +9,7 @@ import { arrTime, depTime, keyOf, slip } from '../lib/flight';
 import { ago, dateIn, dur, minsIn, niceDate, timeIn } from '../lib/clock';
 import { km } from '../lib/geo';
 import { sun } from '../lib/sun';
+import { Card } from './Around';
 
 export const kindIcon = (i: Item) => (i.kind === 'flight' ? 'plane' : i.kind === 'train' ? 'train' : 'bed');
 export const isNight = (c: CityId, t: number, tz: string) => { const s = sun(dateIn(t, tz), PLACE[c].lat, PLACE[c].lon); return t > s.set + 900000 || t < s.rise - 900000; };
@@ -49,6 +50,7 @@ export function Now() {
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
       {nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
         <div className="what"><Icon k={kindIcon(nx)} /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
+      <Card />
       {gap && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
       {before && <a className="slab" href="#/setup"><b>Get the phone ready</b><span>Live flights, reminders, and a rehearsal of any day.</span></a>}
       {deck.length > 0 && <section><h2>{there ? 'Where next?' : `First thoughts on ${PLACE[deck[0].city].name}`}</h2><p className="lead">{there ? 'Right to keep, left for not now. None of it is a plan.' : 'Right to keep, left for not now.'}</p>
