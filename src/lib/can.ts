@@ -17,6 +17,8 @@ export function stay(i: Idea): number {
   const s = (i.time ?? '').toLowerCase(), h = /(\d+(?:\.\d+)?)(?: to (\d+(?:\.\d+)?))? hour/.exec(s), m = /(\d+) min/.exec(s);
   return s.includes('hour and a half') ? 90 : s.includes('half an hour') ? 30 : s.includes('few hours') ? 150 : m ? +m[1] + 15 : h ? ((+h[1] + +(h[2] ?? h[1])) / 2) * 60 : i.far ? 150 : i.mood === 'Eat' ? 50 : 60;
 }
+/** Places that are still worth it at nine at night. */
+const LATE = new Set(['oldtown', 'greenlake', 'panda']);
 export interface Verdict { ok: 'yes' | 'tight' | 'no'; say: string; back: number }
 export interface Room { /** When you'd want to be back. */ till: number; ms: number; why: string; timed: boolean }
 /** How long you have, and what ends it. */
@@ -29,6 +31,7 @@ export function can(T: Trip, t: number, live: Record<string, Live>, i: Idea, at:
   if (h?.[2].includes(dow)) return { ok: 'no', say: 'Closed today', back }; if (h && m + 30 > h[1]) return { ok: 'no', say: `It would be closing as you got there, around ${timeIn(there, tz)}`, back };
   if (spare < -10 * MIN) return { ok: 'no', say: r.timed ? `It needs ${on}. You have ${dur(r.ms)} ${r.why}` : `It needs ${on}, and the day’s nearly done`, back };
   if (h && m < h[0] - 45) return { ok: 'no', say: `It opens at ${String(Math.floor(h[0] / 60)).padStart(2, '0')}:${String(h[0] % 60).padStart(2, '0')}`, back };
+  if (!h && i.mood === 'Slow' && w !== 'dark' && !LATE.has(i.id) && m >= 1200) return { ok: 'no', say: 'Probably shut by the time you’d get there', back };
   if (w === 'dark' && there < l.set - 20 * MIN) return { ok: 'tight', say: `You could, but it’s better after dark. Sunset is ${timeIn(l.set, tz)}`, back };
   if (w !== 'dark' && i.mood === 'Outside' && there > l.set - 25 * MIN) return { ok: 'no', say: `You’d get there around ${timeIn(there, tz)}, and the light goes at ${timeIn(l.set, tz)}`, back };
   if (spare < 35 * MIN && r.timed) return { ok: 'tight', say: `Just. Back around ${timeIn(near10(back), tz)}, with ${about(Math.max(0, spare))} to spare`, back };

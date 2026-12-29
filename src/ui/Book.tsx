@@ -9,7 +9,7 @@ import { Checks, Finder, did } from './Checks';
 import { build, type Moment, type Notes } from '../book/pages';
 import { allPhotos } from '../book/pics';
 import type { Quality } from '../book/print';
-import { buzz, react, relearn, set, setTrip, state, useStore, write, refresh, reminders, wake, goTo, type Diary, locateMe } from './store';
+import { buzz, react, relearn, set, setTrip, state, useStore, write, refresh, reminders, wake, goTo, type Diary, locateMe, startFresh } from './store';
 import * as link from '../lib/link';
 import { plan } from '../lib/nudges';
 import { PLACE } from '../content/lines';
@@ -114,6 +114,14 @@ function Practice() {
   if (Date.now() > Date.parse(`${span(trip!)[0]}T00:00:00+10:00`)) return null;
   return <section><h2>Practice day</h2><p>{n ? `${n} of your photos are pretending to be Thursday 7 January in Dali. They clear themselves before the trip starts.` : 'Pick 6 to 12 photos and a video or two from anywhere. They’ll pretend to be a day in Dali, so you can try the map, the book and the film.'}</p><div className="acts">{n > 0 && <><a className="pill solid" href="#/book">See the day</a><button className="pill" onClick={() => { jumpTo('2027-01-07T21:30:00+08:00'); set({}); goTo('#/night'); }}>Tonight’s question</button></>}<label className={`pill ${n ? '' : 'solid'}`}>{prog || (n ? 'Add more' : 'Pick some photos')}<input type="file" accept="image/*,video/*" multiple disabled={!!prog} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} /></label>{n > 0 && <button className="pill" onClick={() => { void clearPractice().then(load); }}>Clear them</button>}</div>{msg && <p className="note" role="status">{msg}</p>}</section>;
 }
+/** Two taps, and the first one says exactly what goes. */
+function Fresh() {
+  const { d } = useStore(), [ph] = usePhotos(), [ask, setA] = useState(false), [st, setS] = useState<'' | 'busy' | 'bad'>(''), n = ph.length, m = d.moments?.length ?? 0, e = Object.keys(d.nights).length;
+  const has = [n && `${n} photo${n > 1 ? 's and videos' : ' or video'}`, m && `${m} moment${m > 1 ? 's' : ''}`, e && `${e} evening${e > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+  return <section className="fresh"><h2>Start fresh</h2><p>Clears the book: photos, videos, notes, voice notes, hearts and ticks. Your bookings, tickets, train times, live flights and maps stay. Photos in your Photos app aren’t touched.</p>
+    {ask ? <><p><b>{has ? `This deletes ${has} from Detour.` : 'This clears everything you’ve made in Detour.'} It can’t be undone.</b></p><div className="acts"><button className="pill solid" onClick={() => setA(false)}>Keep it all</button><button className="pill" disabled={st === 'busy'} onClick={() => { setS('busy'); void startFresh().catch(() => setS('bad')); }}>{st === 'busy' ? 'Clearing' : 'Yes, clear it'}</button></div>{st === 'bad' && <p role="status">That didn’t finish. Try once more.</p>}</>
+      : <button className="pill" onClick={() => setA(true)}>Start fresh</button>}</section>;
+}
 export function Setup() {
   const { trip, live, safe, d: { loc, trail } } = useStore(), [msg, setM] = useState(''), home = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone, d0 = trip!.days[0].date, d1 = trip!.days.at(-1)!.date, mid = trip!.days[Math.floor(trip!.days.length / 2)].date, [at, setAt] = useState(`${mid}T17:30`), [r, setR] = useState<ReturnType<typeof reminders>>();
   useEffect(() => { const x = reminders(); setR(x); if (!__PV__) void caches?.open('reminders').then((c) => c.put('./reminders.ics', new Response(x.text, { headers: { 'content-type': 'text/calendar; charset=utf-8' } }))).catch(() => {}); }, [trip, live]);
@@ -131,5 +139,6 @@ export function Setup() {
     {!__PV__ && <Practice />}
     <section><h2>Rehearse</h2><p>Jump to any moment and see the app as it will be then. Nothing is saved.</p><label>China time<input id="jump" type="datetime-local" value={at} min={`${d0}T00:00`} max={`${d1}T23:59`} onChange={(e) => setAt(e.target.value)} /></label><div className="acts"><button className="pill solid" onClick={() => { shown.clear(); jumpTo(`${at}:00+08:00`); set({}); goTo('#/'); }}>Go there</button>{isRehearsing() && <button className="pill" onClick={() => void wake()}>Back to now</button>}</div></section>
     <section><h2>Photos</h2><p>The place photos are by people who shared them freely.</p><a className="pill" href="#/credits">Who took them</a></section>
+    {!__PV__ && <Fresh />}
     {!safe && <p className="warn">This browser isn’t letting the app save. Nothing you do here will be kept.</p>}{msg && <p className="lead" role="status">{msg}</p>}</main>;
 }

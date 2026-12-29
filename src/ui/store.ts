@@ -36,7 +36,7 @@ const subs = new Set<() => void>();
 export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
 export const state = () => s;
 /** Leave a rehearsal: go back to exactly what was saved. */
-export async function wake() { jumpTo(null); if (new URLSearchParams(location.search).has('at')) { location.replace(location.pathname); return; } const [d, t] = await Promise.all([db.get<Diary>('kv', 'diary'), db.get<Trip>('kv', 'trip')]).catch(() => [undefined, undefined] as const); set({ d: { ...empty(), ...d }, ...(isTrip(t) ? { trip: t } : {}) }); goTo('#/'); }
+export async function wake() { jumpTo(null); if (new URLSearchParams(location.search).has('at')) { location.replace(location.pathname); return; } const [d, t, l] = await Promise.all([db.get<Diary>('kv', 'diary'), db.get<Trip>('kv', 'trip'), db.get<{ live: Record<string, Live> }>('kv', 'live')]).catch(() => [undefined, undefined, undefined] as const); set({ d: { ...empty(), ...d }, ...(isTrip(t) ? { trip: t } : {}), live: l?.live ?? {} }); goTo('#/'); }
 /** Move between screens. */
 export const goTo = (u: string) => { if (import.meta.env.VITE_PREVIEW) dispatchEvent(new CustomEvent('goto', { detail: u })); else location.hash = u; };
 export const useStore = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => s);
@@ -48,6 +48,12 @@ let timer = 0;
 export function write(f: (d: Diary) => void) {
   const d = structuredClone(s.d); f(d); set({ d });
   clearTimeout(timer); timer = window.setTimeout(() => save('diary', s.d), 120);
+}
+/** Wipe everything made in the app: photos, videos, notes, voices, hearts and ticks. Bookings, tickets, live flights and maps stay. */
+export async function startFresh() {
+  if (isRehearsing()) jumpTo(null); clearTimeout(timer); const cal = s.d.ready.cal, d: Diary = { ...empty(), ready: cal ? { cal } : {} }; set({ d }); await db.put('kv', d, 'diary'); await db.clear('photos'); await db.clear('log');
+  for (const k of (await db.keys('blobs')) as string[]) if (!k.startsWith('a:')) await db.del('blobs', k);
+  try { localStorage.removeItem('maps'); } catch { /* fine */ } location.hash = '#/'; location.reload();
 }
 addEventListener('pagehide', () => { if (s.ready) void save('diary', s.d); });
 
