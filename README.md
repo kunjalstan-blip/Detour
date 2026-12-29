@@ -29,7 +29,7 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 
 - **The view.** During a flight the map becomes a 3D scene: the plane, a cabin window, or the whole route, lit by the real position of the sun. It runs offline. Your place comes from the phone's GPS, marked GPS, or from takeoff time and route, marked Estimated.
 - **Out of the window.** Towns, seas and mountains coming up, and which side to look.
-- **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The Amap buttons open Amap with your position, only when tapped.
+- **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The buttons under it open Apple Maps or Google Maps with your position, only when tapped.
 
 ## Can we?
 

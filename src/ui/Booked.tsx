@@ -1,3 +1,4 @@
+import { apple } from '../lib/maps';
 import { Joins } from './Can';
 import { Ahead } from './Maps';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,7 +28,7 @@ export function Files({ id }: { id: string }) {
 }
 
 export function StayPage({ s }: { s: Stay }) {
-  const { trip } = useStore(), t = useNow(60000), [drv, setD] = useState(false), [edit, setE] = useState(false), q = encodeURIComponent(s.zh ?? s.title), left = s.cancel ? Date.parse(s.cancel) - t : 0;
+  const { trip } = useStore(), t = useNow(60000), [drv, setD] = useState(false), [edit, setE] = useState(false), left = s.cancel ? Date.parse(s.cancel) - t : 0;
   const save = (p: Partial<Stay>) => { void setTrip({ ...trip!, items: trip!.items.map((x) => (x.id === s.id ? ({ ...x, ...p } as Item) : x)) }); setE(false); };
   return <main className="one stay"><div className="lead-photo"><Pic k={s.photo} zh={s.zh} style={{ viewTransitionName: 'travel' }} alt={s.cap ?? 'The room'} /><Back to={travel.from || '#/booked'} />{s.cap && <small className="cap">{s.cap}</small>}</div>
     <div className="text"><p className="zh" lang="zh">{s.zh}</p><Fit max={72} as="h1">{s.title}</Fit>
@@ -37,7 +38,8 @@ export function StayPage({ s }: { s: Stay }) {
       <dl>{([['Room', s.room], ['Breakfast', s.food], ['Payment', s.booked], ['Address', s.address], ['Notes', s.note]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {s.perks && <ul className="perks">{s.perks.map((x) => <li key={x}>{x}</li>)}</ul>}
       {s.ref && <Copy l="Booking" v={s.ref} />}{s.zhAddr && <Copy l="Address" v={s.zhAddr} />}
-      <div className="acts"><a className="pill" href={`https://uri.amap.com/search?keyword=${q}`} target="_blank" rel="noreferrer">Open in Amap</a>{s.phone && <a className="pill" href={`tel:${s.phone.replace(/\s/g, '')}`}>Call</a>}<Files id={s.id} /><button className="pill" onClick={() => setE(!edit)}>Edit</button></div>
+      <div className="acts"><a className="pill" href={apple(s.zh ?? s.title, s.lat, s.lon)} target="_blank" rel="noreferrer">Apple Maps</a>{s.phone && <a className="pill" href={`tel:${s.phone.replace(/\s/g, '')}`}>Call</a>}<Files id={s.id} /><button className="pill" onClick={() => setE(!edit)}>Edit</button></div>
+      <p className="note">Check the map shows this exact hotel before you set off. For a taxi, Show the driver is the safe one.</p>
       {edit && <form className="form" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget), g = (k: string) => String(f.get(k) ?? '').trim() || undefined; save({ title: g('n') ?? s.title, zh: g('z'), zhAddr: g('a'), phone: g('p'), checkIn: g('i'), checkOut: g('o'), room: g('r'), note: g('m') }); }}>
         {([['n', 'Name', s.title], ['z', 'Name in Chinese', s.zh], ['a', 'Address in Chinese', s.zhAddr], ['p', 'Phone', s.phone], ['r', 'Room', s.room], ['m', 'Notes', s.note]] as const).map(([k, l, v]) => <label key={k}>{l}<input id={`s-${k}`} name={k} defaultValue={v} /></label>)}<div className="two"><label>Check in from<input id="s-i" name="i" type="time" defaultValue={s.checkIn} /></label><label>Out by<input id="s-o" name="o" type="time" defaultValue={s.checkOut} /></label></div><button className="pill solid">Save</button></form>}
     </div>{drv && <Driver zh={s.zh ?? s.title} addr={s.zhAddr} en={s.title} close={() => setD(false)} />}</main>;

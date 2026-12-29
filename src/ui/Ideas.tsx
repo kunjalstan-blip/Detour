@@ -1,8 +1,9 @@
+import { ideaIn } from '../lib/maps';
 import { useMemo, useState } from 'react';
 import { Back, Deck, Driver, Fit, Icon, Pic, Wipe, carry, lift, travel, useNow } from './bits';
 import { goTo, react, useStore, write } from './store';
 import { PLACE, type CityId } from '../content/lines';
-import { IDEAS, MOODS, amap, type Idea, type Mood } from '../content/ideas';
+import { IDEAS, MOODS, type Idea, type Mood } from '../content/ideas';
 import { pic, CREDITS } from '../content/pics';
 import { CanIt } from './Can';
 import { away, mood } from './Now';
@@ -26,7 +27,7 @@ export function IdeaPage({ i }: { i: Idea }) {
   return <main className="one"><div className="lead-photo"><Pic k={i.pic} zh={i.zh} style={{ viewTransitionName: 'travel' }} /><Back to={travel.from || `#/ideas/${i.city}`} />{i.cap && <small className="cap">{i.cap}</small>}</div>
     <div className="text"><p className="zh" lang="zh">{i.zh}</p><Fit max={84} as="h1">{i.name}</Fit><p className="hook">{i.hook}</p><CanIt i={i} /><p>{i.about}</p>
       <dl>{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      <div className="acts"><button className="pill" aria-pressed={want} onClick={() => { write((x) => { if (want) delete x.want[i.id]; else x.want[i.id] = t; }); if (!want) react('want'); }}><Icon k="heart" solid={want} />{want ? 'Kept' : 'Keep'}</button><button className="pill" aria-pressed={been} onClick={() => { write((x) => { if (been) delete x.been[i.id]; else x.been[i.id] = t; }); if (!been) react('been'); }}><Icon k="check" />{been ? 'Been' : 'We went'}</button><a className="pill" href={amap(i)} target="_blank" rel="noreferrer">Open in Amap</a><button className="pill" onClick={() => setD(true)}>Show the driver</button></div>
+      <div className="acts"><button className="pill" aria-pressed={want} onClick={() => { write((x) => { if (want) delete x.want[i.id]; else x.want[i.id] = t; }); if (!want) react('want'); }}><Icon k="heart" solid={want} />{want ? 'Kept' : 'Keep'}</button><button className="pill" aria-pressed={been} onClick={() => { write((x) => { if (been) delete x.been[i.id]; else x.been[i.id] = t; }); if (!been) react('been'); }}><Icon k="check" />{been ? 'Been' : 'We went'}</button><a className="pill" href={ideaIn('apple', i)} target="_blank" rel="noreferrer">Apple Maps</a><a className="pill" href={ideaIn('google', i)} target="_blank" rel="noreferrer">Google Maps</a><button className="pill" onClick={() => setD(true)}>Show the driver</button></div>
     </div>
     <section className="near"><h2>While you’re over there</h2><div className="rail">{near.map((x) => <button key={x.id} onClick={(e) => { lift(x.id, e.currentTarget); goTo(`#/idea/${x.id}`); }}><Pic k={x.pic} zh={x.zh} /><b>{x.name}</b></button>)}</div></section>
     {drv && <Driver zh={i.zh} en={i.name} close={() => setD(false)} />}

@@ -44,6 +44,3 @@ export const IDEAS: Idea[] = [
   { id: 'anshun', city: 'chengdu', name: 'Anshun Bridge', zh: '安顺廊桥', q: '安顺廊桥', mood: 'After dark', pic: 'anshun', lat: 30.644, lon: 104.085, hook: 'A covered bridge, lit gold, with live music next to it.', about: 'Walk across, have a drink by the river, then go to the airport.', light: 'After dark', know: 'Tianfu airport can take up to 2 hours from town. Leave more time than feels necessary.' },
 ];
 export const idea = (id: string) => IDEAS.find((i) => i.id === id);
-export const amap = (i: { q: string; city: CityId }) => `https://uri.amap.com/search?keyword=${encodeURIComponent(i.q)}&city=${encodeURIComponent({ kunming: '昆明', dali: '大理', banna: '西双版纳', chengdu: '成都', home: '', sky: '' }[i.city])}`;
-/** Whatever's near a spot, in Amap. Opening it is what shares the spot. */
-export const amapNear = (what: string, lat: number, lon: number) => `https://uri.amap.com/search?keyword=${encodeURIComponent(what)}&center=${lon.toFixed(5)},${lat.toFixed(5)}&view=list&coordinate=wgs84&src=detour&callnative=1`;

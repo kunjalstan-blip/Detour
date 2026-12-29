@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Head, Icon, Pic, calm, lift, travel, useNow } from './bits';
 import { goTo, locateMe, react, useStore, write } from './store';
 import { cityNear, far, foot, lead, near, type Tip } from '../lib/smart';
-import { amapNear } from '../content/ideas';
+import { choose, chosen, nearIn, type MapApp } from '../lib/maps';
 import { cityAt, nextCity, today, tonight } from '../lib/trip';
 import { PLACE } from '../content/lines';
 import { joinTip } from './Can';
@@ -51,7 +51,11 @@ export function Around() {
         {close.length > 0 && <div className="dial" ref={box} role="group" aria-label="Nearby places by direction"><i /><i /><i /><b className="n" style={{ transform: `rotate(${-(turn ?? 0)}deg) translateY(-46cqw) rotate(${turn ?? 0}deg)` }}>N</b><span className="me" />{close.map((x) => { const a = ((bearing(A.at!, [x.idea!.lat, x.idea!.lon]) - (turn ?? 0)) * Math.PI) / 180, q = 13 + 28 * Math.min(1, Math.log1p(x.away! * 3) / Math.log1p(reach * 3)); return <a key={x.id} href={x.url} style={{ left: `${50 + Math.sin(a) * q}%`, top: `${50 - Math.cos(a) * q}%` }} aria-label={`${x.title}, ${far(x.away!)}`}><Pic k={x.idea!.pic} zh={x.idea!.zh} /></a>; })}</div>}
         {close.length > 0 && turn === null && <button className="link" onClick={() => void compass()}>Turn the dial with the phone</button>}
         {A.near.length ? <><h2>Good right now</h2><List cls="tips" l={A.near.slice(0, 12)} A={A} turn={turn ?? undefined} /></> : <><h2>{c ? 'Nothing fits just now' : 'Nothing from the list is close'}</h2><p className="lead">{c ? 'It’s late, or something booked is coming up. Fair enough.' : `The places in here are in Yunnan and Chengdu.${then ? ` ${PLACE[then.city].name} is next.` : ''}`}</p>{then && <a className="pill wide" href={`#/ideas/${then.city}`}>Look at {PLACE[then.city].name}</a>}</>}
-        <section className="more"><h2>Anything else nearby</h2><p className="lead">Opens Amap around where you’re standing. That tap is the only time your position leaves the phone.</p><div className="chips">{NEAR.map(([n, q]) => <a key={n} href={amapNear(q, A.at![0], A.at![1])} target="_blank" rel="noreferrer">{n}</a>)}</div></section></>}
+        <Else at={A.at} /></>}
     {loc && <button className="link" onClick={() => locateMe(false)}>Stop using my location</button>}
   </main>;
+}
+function Else({ at }: { at: [number, number] }) {
+  const [app, setA] = useState<MapApp>(chosen);
+  return <section className="more"><h2>Anything else nearby</h2><p className="lead">Opens your map app around where you’re standing. That tap is the only time your position leaves the phone.</p><div className="acts" role="group" aria-label="Which map app">{(['apple', 'google'] as const).map((x) => <button key={x} className="pill" aria-pressed={app === x} onClick={() => { setA(x); choose(x); }}>{x === 'apple' ? 'Apple Maps' : 'Google Maps'}</button>)}</div><div className="chips">{NEAR.map(([n, q]) => <a key={n} href={nearIn(app, q, n, at[0], at[1])} target="_blank" rel="noreferrer">{n}</a>)}</div></section>;
 }
