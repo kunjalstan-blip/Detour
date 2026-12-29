@@ -14,7 +14,7 @@ def run(*a):
     r = subprocess.run([str(x) for x in a], env=ENV, capture_output=True, text=True)
     if r.returncode: raise RuntimeError(f'exit {r.returncode}: {(r.stderr + r.stdout)[-400:]}')
 def search(box, years, cloud):
-    out, body = [], {'collections': ['sentinel-2-l2a'], 'bbox': box, 'limit': 200, 'datetime': f'{2026 - years}-01-01T00:00:00Z/2026-12-20T00:00:00Z', 'query': {'eo:cloud_cover': {'lt': cloud}, 's2:nodata_pixel_percentage': {'lt': 90}}, 'fields': {'include': ['properties.eo:cloud_cover', 'properties.datetime', 'properties.grid:code', 'assets.visual.href', 'geometry']}}
+    out, body = [], {'collections': ['sentinel-2-l2a'], 'bbox': box, 'limit': 200, 'datetime': f'{2026 - years}-01-01T00:00:00Z/2026-12-20T00:00:00Z', 'query': {'eo:cloud_cover': {'lt': cloud}, 's2:nodata_pixel_percentage': {'lt': 90}}, 'fields': {'include': ['id', 'properties.eo:cloud_cover', 'properties.datetime', 'properties.grid:code', 'assets.visual.href', 'geometry']}}
     url = 'https://earth-search.aws.element84.com/v1/search'
     while url and len(out) < 6000:
         r = json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), {'content-type': 'application/json'}), timeout=90)); out += r['features']
@@ -71,6 +71,31 @@ def picture(name, w, s, e, n, res, years):
         base = base * (1 - alpha[..., None]) + a * alpha[..., None]; have = np.maximum(have, ok)
     print(name, 'covered', round(float((have > 0).mean()) * 100, 1), '%', flush=True)
     Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(f'out/{name}.webp', quality=90, method=5); return W, H
+def one(a):
+    q, te, W, H, t = a
+    try: run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', *te, '-ts', W, H, '-r', 'average', '-srcnodata', '0', '-dstnodata', '0', '-wm', '300', q, t); return np.asarray(Image.open(t).convert('RGB'))
+    except Exception as x: print('  skipped', str(x)[-120:], flush=True); return None
+    finally: os.path.exists(t) and os.remove(t)
+def stacked(name, w, s, e, n, res, years, deep):
+    """For hazy places: many days per square, keeping the clearer-than-usual value of every pixel, so clouds drop out."""
+    from concurrent.futures import ThreadPoolExecutor
+    import cv2
+    k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); tiles = defaultdict(list)
+    boxes = [[w, a, e, min(n, a + 2.6)] for a in np.arange(s, n, 2.6)]; seen = set()
+    for b in boxes:
+        for x in search([float(v) for v in b], years, 25):
+            if x['id'] in seen or not x['assets']['visual']['href'].startswith('https://'): continue
+            seen.add(x['id']); tiles[x['properties']['grid:code']].append(x)
+    print(name, W, H, len(tiles), 'squares', flush=True); acc, wt = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
+    for c, l in tiles.items():
+        xs = [p for x in l for r in ([x['geometry']['coordinates'][0]] if x['geometry']['type'] == 'Polygon' else [q[0] for q in x['geometry']['coordinates']]) for p in r]; x0, x1 = [round((v - w) / (e - w) * W) for v in (min(p[0] for p in xs), max(p[0] for p in xs))]; y0, y1 = [round((n - v) / (n - s) * H) for v in (max(p[1] for p in xs), min(p[1] for p in xs))]; x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+        if x1 - x0 < 3 or y1 - y0 < 3: continue
+        m = lambda x: int(x['properties']['datetime'][5:7]); cost = lambda x: x['properties']['eo:cloud_cover'] + (0 if m(x) in (11, 12, 1, 2) else 5 if m(x) in (3, 10) else 14); pick = sorted(l, key=cost)[:deep]; te = [w + (e - w) * x0 / W, n - (n - s) * y1 / H, w + (e - w) * x1 / W, n - (n - s) * y0 / H]
+        with ThreadPoolExecutor(4) as ex: im = [a for a in ex.map(one, [(('/vsicurl/' + x['assets']['visual']['href']), te, x1 - x0, y1 - y0, f'/tmp/{name}-{c}-{i}.tif') for i, x in enumerate(pick)]) if a is not None]
+        if not im: continue
+        a = np.stack(im); lum = a.astype(np.float32).sum(3); lum[a.min(3) == 0] = 1e6; cnt = (lum < 1e5).sum(0); o = np.argsort(lum, 0); r = np.clip((cnt - 1) * .3, 0, None).astype(int); ix = np.take_along_axis(o, r[None], 0); v = np.take_along_axis(a, ix[..., None], 0)[0].astype(np.float32); ok = (cnt > 0).astype(np.uint8); g = np.clip(cv2.distanceTransform(cv2.copyMakeBorder(ok, 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2, 5)[1:-1, 1:-1] / max(8, min(ok.shape) * .1), .002, 1) * ok
+        acc[y0:y1, x0:x1] += v * g[..., None]; wt[y0:y1, x0:x1] += g
+    print(name, 'covered', round(float((wt > 0).mean()) * 100, 1), '%', flush=True); Image.fromarray(np.clip(acc / np.maximum(wt, 1e-6)[..., None], 0, 255).astype(np.uint8)).save(f'out/{name}.webp', quality=90, method=5); return W, H
 def heights(name, w, s, e, n, res):
     k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); src = []
     for la in range(math.floor(s), math.ceil(n)):
@@ -86,6 +111,6 @@ def heights(name, w, s, e, n, res):
 os.makedirs('out', exist_ok=True); info = {}
 for name in (sys.argv[1:] or AREAS):
     w, s, e, n, res, hres, years = AREAS[name]
-    try: Hh = heights(name, w, s, e, n, hres); P = picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
+    try: Hh = heights(name, w, s, e, n, hres); P = stacked(name, w, s, e, n, res, years, 7 if name == 'base' else 9) if name in ('base', 'chengdu') else picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
     except Exception as x: print('FAILED', name, repr(x), flush=True)
 json.dump(info, open('out/maps.json', 'w')); print(json.dumps(info))
