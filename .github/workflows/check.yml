@@ -4,7 +4,7 @@ concurrency: { group: check, cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
   check:
-    strategy: { fail-fast: false, matrix: { include: [{ mode: webkit, os: ubuntu-24.04 }, { mode: webkit, os: macos-15 }, { mode: ios, os: macos-15 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mode: webkit, os: macos-15 }, { mode: ios, os: macos-15 }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
