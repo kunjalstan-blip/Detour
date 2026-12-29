@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-venv >/dev/null && python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy pillow opencv-python-headless
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-venv >/dev/null && python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy pillow opencv-python-headless rasterio
       - env:
           AREAS: ${{ inputs.areas }}
         run: /tmp/v/bin/python maps/make.py $AREAS

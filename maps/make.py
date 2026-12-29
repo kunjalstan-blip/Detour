@@ -10,7 +10,9 @@ AREAS = {
   'banna': (100.53, 21.80, 101.30, 22.16, 19.5, 80, 3), 'chengdu': (103.90, 30.28, 104.50, 30.78, 15, 90, 5), 'sydney': (151.00, -34.02, 151.34, -33.74, 10, 60, 3),
 }
 ENV = {**os.environ, 'AWS_NO_SIGN_REQUEST': 'YES', 'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR', 'CPL_VSIL_CURL_ALLOWED_EXTENSIONS': '.tif', 'GDAL_HTTP_MAX_RETRY': '6', 'GDAL_HTTP_RETRY_DELAY': '3', 'GDAL_CACHEMAX': '1500', 'VSI_CACHE': 'TRUE'}
-def run(*a): subprocess.run([str(x) for x in a], check=True, env=ENV, stdout=subprocess.DEVNULL)
+def run(*a):
+    r = subprocess.run([str(x) for x in a], env=ENV, capture_output=True, text=True)
+    if r.returncode: raise RuntimeError(f'exit {r.returncode}: {(r.stderr + r.stdout)[-400:]}')
 def search(box, years, cloud):
     out, body = [], {'collections': ['sentinel-2-l2a'], 'bbox': box, 'limit': 200, 'datetime': f'{2026 - years}-01-01T00:00:00Z/2026-12-20T00:00:00Z', 'query': {'eo:cloud_cover': {'lt': cloud}, 's2:nodata_pixel_percentage': {'lt': 90}}, 'fields': {'include': ['properties.eo:cloud_cover', 'properties.datetime', 'properties.grid:code', 'assets.visual.href', 'geometry']}}
     url = 'https://earth-search.aws.element84.com/v1/search'
@@ -26,6 +28,7 @@ def inside(x, y, ring):
 def picture(name, w, s, e, n, res, years):
     k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); G = 26 if name == 'base' else 14
     f = search([w, s, e, n], years, 6 if name == 'base' else 12); days = defaultdict(list)
+    f = [x for x in f if x['assets']['visual']['href'].startswith('https://')]
     for x in f: days[x['properties']['datetime'][:10]].append(x)
     pts = [(w + (e - w) * (i + .5) / G, s + (n - s) * (j + .5) / G) for i in range(G) for j in range(G)]; score = []
     for d, l in days.items():
@@ -48,7 +51,14 @@ def picture(name, w, s, e, n, res, years):
     for d in pick:
         if have.min() > .99: break
         src = ['/vsicurl/' + x['assets']['visual']['href'] for x in sorted(days[d], key=lambda x: -x['properties']['eo:cloud_cover'])]; t = f'/tmp/{name}-{d}.tif'
-        run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average' if name == 'base' else 'cubic', '-srcnodata', '0', '-dstnodata', '0', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS', '-wm', '1000', *src, t)
+        def warp(l): run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average' if name == 'base' else 'cubic', '-srcnodata', '0', '-dstnodata', '0', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS', '-wm', '1000', *l, t)
+        try: warp(src)
+        except RuntimeError as x:
+            print(name, d, 'one by one:', str(x)[:160], flush=True); os.path.exists(t) and os.remove(t); fine = []
+            for q in src:
+                if subprocess.run(['gdalinfo', q], env=ENV, capture_output=True).returncode == 0: fine.append(q)
+            try: warp(fine)
+            except RuntimeError as y: print(name, d, 'skipped', str(y)[:160], flush=True); continue
         a = np.asarray(Image.open(t).convert('RGB'), np.float32); os.remove(t); ok = (a.min(axis=2) > 0).astype(np.float32)
         # Match this day's light to what's already there, then feather the join.
         both = (ok > 0) & (have > .99)
@@ -68,12 +78,14 @@ def heights(name, w, s, e, n, res):
             q = f"Copernicus_DSM_COG_10_{'N' if la >= 0 else 'S'}{abs(la):02d}_00_{'E' if lo >= 0 else 'W'}{abs(lo):03d}_00_DEM"; u = f'https://copernicus-dem-30m.s3.amazonaws.com/{q}/{q}.tif'
             try: urllib.request.urlopen(urllib.request.Request(u, method='HEAD'), timeout=30); src.append('/vsicurl/' + u)
             except Exception: pass
-    run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average', '-ot', 'Float32', '-of', 'ENVI', *src, '/tmp/h.raw')
-    h = np.fromfile('/tmp/h.raw', np.float32).reshape(H, W); q = np.clip(np.round(np.nan_to_num(h) * 2), -200, 32000).astype(np.int16); d = np.diff(q, axis=1, prepend=np.int16(0)).astype('<i2').tobytes(); b = np.frombuffer(d, np.uint8).reshape(-1, 2).T.tobytes()
+    run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average', '-ot', 'Float32', '-dstnodata', '-9999', *src, '/tmp/h.tif')
+    import rasterio
+    with rasterio.open('/tmp/h.tif') as t: h = t.read(1).astype(np.float32)
+    h[h < -500] = 0; print(name, 'heights', h.shape, float(h.min()), float(h.max()), flush=True); q = np.clip(np.round(np.nan_to_num(h) * 2), -200, 32000).astype(np.int16); d = np.diff(q, axis=1, prepend=np.int16(0)).astype('<i2').tobytes(); b = np.frombuffer(d, np.uint8).reshape(-1, 2).T.tobytes()
     open(f'out/{name}.hgt', 'wb').write(zlib.compress(b, 9)); return W, H, float(h.min()), float(h.max())
 os.makedirs('out', exist_ok=True); info = {}
 for name in (sys.argv[1:] or AREAS):
     w, s, e, n, res, hres, years = AREAS[name]
-    try: P = picture(name, w, s, e, n, res, years); Hh = heights(name, w, s, e, n, hres); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
+    try: Hh = heights(name, w, s, e, n, hres); P = picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
     except Exception as x: print('FAILED', name, repr(x), flush=True)
 json.dump(info, open('out/maps.json', 'w')); print(json.dumps(info))
