@@ -1,0 +1,38 @@
+name: Make maps
+# Run by hand. Saves public satellite pictures and mountain heights to the "maps" branch. Nothing about anyone's trip is involved.
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: Areas to make, separated by spaces. Empty makes them all.
+        required: false
+        default: ''
+permissions:
+  contents: write
+concurrency: maps
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-venv >/dev/null && python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy pillow opencv-python-headless
+      - env:
+          AREAS: ${{ inputs.areas }}
+        run: /tmp/v/bin/python maps/make.py $AREAS
+      - run: |
+          git config user.name detour
+          git config user.email detour@users.noreply.github.com
+          if git fetch -q --depth 1 origin maps; then git worktree add -q /tmp/m FETCH_HEAD; else git worktree add -q --detach /tmp/m; fi
+          cd /tmp/m
+          git checkout -q --orphan fresh
+          git rm -rq --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name '*.webp' ! -name '*.hgt' ! -name '*.json' -exec rm -rf {} +
+          [ -f maps.json ] && [ "$(jq 'type' maps.json)" = '"object"' ] || echo '{}' > maps.json
+          rm -f package.json package-lock.json tsconfig.json
+          jq -s '.[0] * .[1]' maps.json "$GITHUB_WORKSPACE/out/maps.json" > /tmp/j
+          cp "$GITHUB_WORKSPACE"/out/*.webp "$GITHUB_WORKSPACE"/out/*.hgt .
+          mv /tmp/j maps.json
+          git add -- *.webp *.hgt maps.json
+          git commit -qm "Map pictures"
+          git push -q -f origin HEAD:refs/heads/maps

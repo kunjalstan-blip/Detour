@@ -1,0 +1,79 @@
+"""Builds Detour's map pictures from open data: Sentinel-2 satellite images and the Copernicus 30 m height model.
+Runs on GitHub, by hand, once. Contains modified Copernicus Sentinel data. Heights: (c) DLR 2010-2014 and Airbus 2014-2018, provided under Copernicus by the EU and ESA."""
+import json, math, os, subprocess, sys, urllib.request, zlib
+from collections import defaultdict
+import numpy as np
+from PIL import Image
+# west, south, east, north, metres per pixel, metres per height sample, how many years back
+AREAS = {
+  'base': (98.6, 21.2, 105.0, 31.4, 260, 900, 3), 'dali': (99.97, 25.54, 100.39, 25.96, 11.5, 60, 3), 'kunming': (102.56, 24.70, 103.42, 25.20, 22, 90, 3), 'kmcity': (102.60, 24.84, 102.92, 25.12, 10, 60, 3),
+  'banna': (100.53, 21.80, 101.30, 22.16, 19.5, 80, 3), 'chengdu': (103.90, 30.28, 104.50, 30.78, 15, 90, 5), 'sydney': (151.00, -34.02, 151.34, -33.74, 10, 60, 3),
+}
+ENV = {**os.environ, 'AWS_NO_SIGN_REQUEST': 'YES', 'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR', 'CPL_VSIL_CURL_ALLOWED_EXTENSIONS': '.tif', 'GDAL_HTTP_MAX_RETRY': '6', 'GDAL_HTTP_RETRY_DELAY': '3', 'GDAL_CACHEMAX': '1500', 'VSI_CACHE': 'TRUE'}
+def run(*a): subprocess.run([str(x) for x in a], check=True, env=ENV, stdout=subprocess.DEVNULL)
+def search(box, years, cloud):
+    out, body = [], {'collections': ['sentinel-2-l2a'], 'bbox': box, 'limit': 200, 'datetime': f'{2026 - years}-01-01T00:00:00Z/2026-12-20T00:00:00Z', 'query': {'eo:cloud_cover': {'lt': cloud}, 's2:nodata_pixel_percentage': {'lt': 90}}, 'fields': {'include': ['properties.eo:cloud_cover', 'properties.datetime', 'properties.grid:code', 'assets.visual.href', 'geometry']}}
+    url = 'https://earth-search.aws.element84.com/v1/search'
+    while url and len(out) < 6000:
+        r = json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), {'content-type': 'application/json'}), timeout=90)); out += r['features']
+        n = next((l for l in r.get('links', []) if l['rel'] == 'next'), None); url = n and n['href']; body = n.get('body', body) if n else None
+    return out
+def inside(x, y, ring):
+    c = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+    return c
+def picture(name, w, s, e, n, res, years):
+    k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); G = 26 if name == 'base' else 14
+    f = search([w, s, e, n], years, 6 if name == 'base' else 12); days = defaultdict(list)
+    for x in f: days[x['properties']['datetime'][:10]].append(x)
+    pts = [(w + (e - w) * (i + .5) / G, s + (n - s) * (j + .5) / G) for i in range(G) for j in range(G)]; score = []
+    for d, l in days.items():
+        cov = {}
+        for x in l:
+            g = x['geometry']; rings = [g['coordinates'][0]] if g['type'] == 'Polygon' else [q[0] for q in g['coordinates']]
+            for i, p in enumerate(pts):
+                if any(inside(*p, r) for r in rings): cov[i] = min(cov.get(i, 99), x['properties']['eo:cloud_cover'])
+        m = int(d[5:7]); dry = 0 if m in (11, 12, 1, 2) else 1.5 if m in (3, 10) else 4  # January is dry and gold in Yunnan; other months look like another place
+        if name in ('sydney', 'chengdu'): dry *= .4
+        score.append((d, cov, dry))
+    left, pick = set(range(len(pts))), []
+    while left and len(pick) < (16 if name == 'base' else 6):
+        best = max(score, key=lambda q: sum(max(0, 9 - q[1][i] - q[2]) for i in q[1] if i in left), default=None)
+        if not best or not (left & set(best[1])): break
+        pick.append(best[0]); left -= set(best[1])
+    # A spare day or two, to fill what the outlines promised and the pictures didn't have.
+    pick += [q[0] for q in sorted(score, key=lambda q: -sum(max(0, 9 - c - q[2]) for c in q[1].values())) if q[0] not in pick][:4 if name == 'base' else 2]
+    print(name, W, H, len(f), 'images;', pick, flush=True); base = np.zeros((H, W, 3), np.float32); have = np.zeros((H, W), np.float32)
+    for d in pick:
+        if have.min() > .99: break
+        src = ['/vsicurl/' + x['assets']['visual']['href'] for x in sorted(days[d], key=lambda x: -x['properties']['eo:cloud_cover'])]; t = f'/tmp/{name}-{d}.tif'
+        run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average' if name == 'base' else 'cubic', '-srcnodata', '0', '-dstnodata', '0', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS', '-wm', '1000', *src, t)
+        a = np.asarray(Image.open(t).convert('RGB'), np.float32); os.remove(t); ok = (a.min(axis=2) > 0).astype(np.float32)
+        # Match this day's light to what's already there, then feather the join.
+        both = (ok > 0) & (have > .99)
+        if both.sum() > 5000:
+            for c in range(3):
+                x, y = a[..., c][both], base[..., c][both]; g = np.clip(y.std() / max(x.std(), 1), .6, 1.6); a[..., c] = np.clip((a[..., c] - x.mean()) * g + y.mean(), 1, 255)
+        import cv2
+        edge = np.clip(cv2.distanceTransform((ok > 0).astype(np.uint8), cv2.DIST_L2, 5) / 60, 0, 1) if have.max() > 0 else ok
+        alpha = ok * np.where(have > .99, 0, 1); soft = cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 14); alpha = np.where(have > .99, soft * edge * .98 * (soft > .02), alpha)
+        base = base * (1 - alpha[..., None]) + a * alpha[..., None]; have = np.maximum(have, ok)
+    print(name, 'covered', round(float((have > 0).mean()) * 100, 1), '%', flush=True)
+    Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).save(f'out/{name}.webp', quality=90, method=5); return W, H
+def heights(name, w, s, e, n, res):
+    k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); src = []
+    for la in range(math.floor(s), math.ceil(n)):
+        for lo in range(math.floor(w), math.ceil(e)):
+            q = f"Copernicus_DSM_COG_10_{'N' if la >= 0 else 'S'}{abs(la):02d}_00_{'E' if lo >= 0 else 'W'}{abs(lo):03d}_00_DEM"; u = f'https://copernicus-dem-30m.s3.amazonaws.com/{q}/{q}.tif'
+            try: urllib.request.urlopen(urllib.request.Request(u, method='HEAD'), timeout=30); src.append('/vsicurl/' + u)
+            except Exception: pass
+    run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average', '-ot', 'Float32', '-of', 'ENVI', *src, '/tmp/h.raw')
+    h = np.fromfile('/tmp/h.raw', np.float32).reshape(H, W); q = np.clip(np.round(np.nan_to_num(h) * 2), -200, 32000).astype(np.int16); d = np.diff(q, axis=1, prepend=np.int16(0)).astype('<i2').tobytes(); b = np.frombuffer(d, np.uint8).reshape(-1, 2).T.tobytes()
+    open(f'out/{name}.hgt', 'wb').write(zlib.compress(b, 9)); return W, H, float(h.min()), float(h.max())
+os.makedirs('out', exist_ok=True); info = {}
+for name in (sys.argv[1:] or AREAS):
+    w, s, e, n, res, hres, years = AREAS[name]
+    try: P = picture(name, w, s, e, n, res, years); Hh = heights(name, w, s, e, n, hres); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
+    except Exception as x: print('FAILED', name, repr(x), flush=True)
+json.dump(info, open('out/maps.json', 'w')); print(json.dumps(info))
