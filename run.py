@@ -13,7 +13,13 @@ if MODE=='ios':
     from selenium.webdriver.safari.options import Options
     o=Options(); 
     for k,v in {'platformName':'iOS','safari:useSimulator':True,'safari:deviceType':'iPhone'}.items(): o.set_capability(k,v)
-    import subprocess; subprocess.Popen(['safaridriver','-p','4455']); time.sleep(4); from selenium.webdriver.remote.client_config import ClientConfig; d=webdriver.Remote('http://localhost:4455',options=o,client_config=ClientConfig('http://localhost:4455',timeout=560)); d.set_script_timeout(500); print(d.capabilities.get('browserVersion'),d.capabilities.get('safari:deviceName'),d.capabilities.get('platformVersion'),d.execute_script('return navigator.userAgent')); d.get(U); time.sleep(3)
+    import subprocess; P=subprocess.Popen(['/usr/bin/safaridriver','-p','4455','--diagnose']);
+    import socket
+    for q in range(45):
+        time.sleep(2)
+        try: socket.create_connection(('localhost',4455),2).close(); print('driver up after',q*2+2); break
+        except OSError: print('.',P.poll(),end='',flush=True)
+    from selenium.webdriver.remote.client_config import ClientConfig; d=webdriver.Remote('http://localhost:4455',options=o,client_config=ClientConfig('http://localhost:4455',timeout=560)); d.set_script_timeout(500); print(d.capabilities.get('browserVersion'),d.capabilities.get('safari:deviceName'),d.capabilities.get('platformVersion'),d.execute_script('return navigator.userAgent')); d.get(U); time.sleep(3)
     js=lambda n: d.execute_async_script('const cb=arguments[1];window.R(arguments[0]).then(cb,e=>cb({n:arguments[0],ok:false,v:String(e)}))',n); shot=lambda n: d.save_screenshot(f'out/{MODE}-{n}.png'); again=lambda: (d.get(U),time.sleep(4))
 else:
     from playwright.sync_api import sync_playwright
