@@ -5,7 +5,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',8791),functools.partial(H,directory=SITE)); threading.Thread(target=srv.serve_forever,daemon=True).start()
 U='http://localhost:8791/'; os.makedirs('out',exist_ok=True)
-S=['load','screens','deck','catches','photos','clip','reader','pdf','film','maps','mapsoff','mapvideo','backup','sky','near','train','remind','live']
+S=['load','home','menu','doors','screens','deck','catches','photos','clip','reader','pdf','film','maps','mapsoff','mapvideo','backup','sky','near','train','remind','live']
 bad=[]
 def say(r): print(('ok   ' if r['ok'] else 'FAIL ')+json.dumps(r,ensure_ascii=False)[:900],flush=True); r['ok'] or bad.append(r['n'])
 if MODE=='ios':
