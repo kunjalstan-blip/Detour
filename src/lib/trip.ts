@@ -22,6 +22,8 @@ export interface Trip {
 }
 export const isTrip = (x: unknown): x is Trip => !!x && typeof x === 'object' && (x as Trip).v === 1 && Array.isArray((x as Trip).items) && Array.isArray((x as Trip).days);
 
+/** First and last day of the whole trip, flights at both ends included. Photos from any of them belong in the book. */
+export const span = (t: Trip): [string, string] => { const d = [...t.days.map((x) => x.date), t.photos.from, t.photos.to].sort(); return [d[0], d.at(-1)!]; };
 export const day = (t: Trip, date: string) => t.days.find((d) => d.date === date);
 export function today(t: Trip, at = now()) {
   // The day in the zone you're actually in on that day.

@@ -1,6 +1,6 @@
 import exifr from 'exifr/dist/lite.esm.mjs';
 import * as db from './db';
-import type { Trip } from './trip';
+import { span, type Trip } from './trip';
 import type { CityId } from '../content/lines';
 import { dateIn, timeIn } from './clock';
 import { km } from './geo';
@@ -73,7 +73,7 @@ export async function importPhotos(files: File[], t: Trip, tick: (n: number) => 
       if (m) { date = `${m[1]}-${m[2]}-${m[3]}`; hm = `${m[4]}:${m[5]}`; ts = Date.parse(`${date}T${hm}:${m[6]}${ex?.OffsetTimeOriginal ?? '+08:00'}`); }
       else { ts = f.lastModified; date = dateIn(ts, t.tz); hm = new Date(ts + 8 * 3600000).toISOString().slice(11, 16); }
       if (practice) { const s = pretend(i - 1, files.length); date = s.date; hm = s.hm; ts = s.ts; gps = { latitude: s.lat, longitude: s.lon }; }
-      if (date < t.photos.from || date > t.photos.to) { out.skipped.push({ name: f.name, why: 'not from the trip' }); continue; }
+      if (date < span(t)[0] || date > span(t)[1]) { out.skipped.push({ name: f.name, why: 'not from the trip' }); continue; }
       if (have.some((p) => p.name === f.name && p.size === f.size && p.date === date)) { out.skipped.push({ name: f.name, why: 'already here' }); continue; }
       const small = await draw(f, 256), ctx = small.c.getContext('2d')!, q = measure(ctx.getImageData(0, 0, small.c.width, small.c.height).data, small.c.width, small.c.height);
       const thumb = await toBlob((await draw(f, 1100)).c);
@@ -91,7 +91,7 @@ export async function importPhotos(files: File[], t: Trip, tick: (n: number) => 
 }
 async function addClip(f: File, t: Trip, have: Photo[], out: Imported, as?: ReturnType<typeof pretend>) {
   let i = await shotInfo(f).catch(() => ({}) as Awaited<ReturnType<typeof shotInfo>>); if (as) i = { ...i, t: as.ts, date: as.date, hm: as.hm, lat: as.lat, lon: as.lon }; const ts = i.t ?? f.lastModified, date = i.date ?? dateIn(ts, t.tz), hm = i.hm ?? timeIn(ts, t.tz);
-  if (date < t.photos.from || date > t.photos.to) { out.skipped.push({ name: f.name, why: 'not from the trip' }); return; } if (have.some((p) => p.name === f.name && p.size === f.size && p.date === date)) { out.skipped.push({ name: f.name, why: 'already here' }); return; }
+  if (date < span(t)[0] || date > span(t)[1]) { out.skipped.push({ name: f.name, why: 'not from the trip' }); return; } if (have.some((p) => p.name === f.name && p.size === f.size && p.date === date)) { out.skipped.push({ name: f.name, why: 'already here' }); return; }
   const s = await still(f, 1100), sm = document.createElement('canvas'); sm.width = 128; sm.height = Math.max(8, Math.round((128 * s.h) / s.w)); const g = sm.getContext('2d')!; g.drawImage(s.c, 0, 0, sm.width, sm.height); const q = measure(g.getImageData(0, 0, sm.width, sm.height).data, sm.width, sm.height);
   const p: Photo = { id: uid(), name: f.name, t: ts, date, hm, ...locateDay(t, date, i.lat, i.lon), lat: i.lat, lon: i.lon, w: s.w, h: s.h, ...q, size: f.size, timeFrom: i.t ? 'photo' : 'file', clip: Math.max(1, Math.round(i.dur ?? s.dur ?? 1)), ...(as ? { practice: true as const } : {}) };
   await db.put('blobs', f, `o:${p.id}`); await db.put('blobs', await toBlob(s.c), `t:${p.id}`); await db.put('photos', p); have.push(p); out.added.push(p);

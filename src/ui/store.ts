@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as db from '../lib/db';
-import { isTrip, type Flight, type Trip } from '../lib/trip';
+import { isTrip, span, type Flight, type Trip } from '../lib/trip';
 import { riding, tookOff, touched } from '../lib/ride';
 import type { Live, Fix } from '../lib/flight';
 import { calendar, plan } from '../lib/nudges';
@@ -106,9 +106,10 @@ export async function boot(pv?: Preview | null) {
   } catch { set({ safe: false }); }
   if (!s.trip && isTrip(pv?.trip)) set({ trip: pv.trip });
   if (pv) { set({ wx: pv.wx ? { at: Date.parse(pv.at), c: pv.wx } : undefined }); jumpTo(pv.at); for (const [k, v] of pv.took) s.d.took[k] = Date.parse(v); }
+  if (!pv && s.trip && Date.now() > Date.parse(`${span(s.trip)[0]}T00:00:00+10:00`)) await clearPractice().catch(() => {});
   ownPics(s.trip?.pics); set({ ready: true });
   if (pv) return;
-  void pack(); void refresh(); follow(); if (s.trip && Date.now() > Date.parse(`${s.trip.photos.from}T00:00:00+08:00`)) void clearPractice().catch(() => {});
+  void pack(); void refresh(); follow();
   const look = () => { if (document.visibilityState === 'visible') void reread().then(refresh); };
   document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 4 * 60000);
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) goTo(e.data.go); void reread(); });

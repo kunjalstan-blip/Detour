@@ -11,6 +11,8 @@ import { km } from '../lib/geo';
 import { sun } from '../lib/sun';
 import { First, Nearby } from './Around';
 import { CanWe } from './Can';
+import { Left } from './Checks';
+import { Safe } from './Safe';
 import { Remember } from './Remember';
 import { Wander } from './Ele';
 
@@ -40,20 +42,20 @@ export function Now() {
   const light = s.rise > t ? `Sun’s up at ${timeIn(s.rise, tz)}` : s.set > t ? (s.set - t < 5 * 3600000 ? `Sunset ${timeIn(s.set, tz)}, ${s.set - t < 5400000 ? dur(s.set - t) : `${Math.round((s.set - t) / 3600000)} hours`} left` : `Sunset ${timeIn(s.set, tz)}`) : `Dark since ${timeIn(s.set, tz)}`;
   return <main className="now">
     <header className="hero" ref={hero}><Slides list={night ? p.night : p.day} /><Opening city={city} key={city} />
-      <div className="top"><button className="poke" onClick={() => { setF(flap + 1); let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); }} aria-label="Ask Detour"><Mark flap={flap} cls={flap ? 'flap' : ''} /></button>{say ? <p className="says" key={say}>{say}</p> : <p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p>}</div>
+      <div className="top"><button className="poke" onClick={() => { setF(flap + 1); let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); }} aria-label="Ask Detour"><Mark flap={flap} cls={flap ? 'flap' : ''} /></button>{say ? <p className="says" key={say}>{say}</p> : <p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p>}<a className="gear" href="#/setup" aria-label="Setup"><Icon k="gear" /></a></div>
       <Wander wear={there ? city : undefined} say={() => { let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); setF(flap + 1); }} />
-      <div className="title"><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? 'until the first flight' : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
+      <div className="title"><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? (days > 1 ? 'until the first flight' : 'You’re off') : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
     </header>
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
-      <First />
+      <Safe quiet><First /></Safe>
       {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Icon k={kindIcon(nx)} /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
         <div className="what"><Icon k={kindIcon(nx)} /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
       {gap && (before || Date.parse(gap.date) - t < 3 * 86400000) && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
-      {before && <a className="slab" href="#/setup"><b>Get the phone ready</b><span>Live flights, reminders, and a rehearsal of any day.</span></a>}
-      <CanWe />
-      <Nearby />
-      {there && <Remember />}
+      {before && <Safe quiet><Left /></Safe>}
+      <Safe quiet><CanWe /></Safe>
+      <Safe quiet><Nearby /></Safe>
+      {there && <Safe quiet><Remember /></Safe>}
       {bed && <section className="tonight"><h2>{out && out.id !== bed.id ? 'New bed tonight' : 'Tonight'}</h2>{out && out.id !== bed.id && <p className="lead">Out of {out.title}{out.checkOut ? ` by ${out.checkOut}` : ''}. {bed.checkIn ? `Next one opens at ${bed.checkIn}.` : ''}</p>}
         <a href={`#/stay/${bed.id}`} className="hotel" onClick={(e) => lift(bed.id, e.currentTarget)}><Wipe><Pic k={bed.photo} zh={bed.zh} alt={bed.cap ?? 'The room'} /></Wipe><b>{bed.title}</b><span>{[bed.room, bed.food].filter(Boolean).join('. ')}</span></a>
         {bed.zh && <button className="pill wide" onClick={() => setD(true)}>Show the driver</button>}</section>}
