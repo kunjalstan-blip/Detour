@@ -1,10 +1,10 @@
 name: Phone check
-on: { push: { branches: [check] } }
-concurrency: { group: check, cancel-in-progress: true }
+on: { push: { branches: [check-b] } }
+concurrency: { group: check-b, cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
   check:
-    strategy: { fail-fast: false, matrix: { include: [{ mode: webkit, os: macos-15 }, { mode: ios, os: macos-15 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mode: webkit, os: macos-15 }] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -18,7 +18,7 @@ jobs:
           xcrun simctl list devices available | grep iPhone | head -20
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];l=[x for k in sorted(d) for x in d[k] if x['name']=='iPhone 17'];print(l[-1]['udid'])")
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b | tail -1
-      - run: v/bin/python -u run.py ${{ matrix.mode }}
+      - run: v/bin/python -u run.py ${{ matrix.mode }} load photos mapsoff mapvideo
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'out-${{ matrix.mode }}-${{ matrix.os }}', path: out, retention-days: 3 }
