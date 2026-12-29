@@ -11,7 +11,7 @@ const decode = async (b: Blob | string) => { const u = typeof b === 'string' ? b
 export const have = (id: string) => kept.get(id);
 export function load(id: string): Promise<Img | undefined> {
   const k = kept.get(id); if (k) return Promise.resolve(k); const g = going.get(id); if (g) return g;
-  const p = (async () => { try { const b = __PV__ ? pic(id) : await db.get<Blob>('blobs', `t:${id}`); if (!b) return; const i = await decode(b); kept.set(id, i); if (kept.size > 90) kept.delete(kept.keys().next().value!); return i; } catch { return; } finally { going.delete(id); } })(); going.set(id, p); return p;
+  const p = (async () => { try { const b = id.startsWith('pic:') ? pic(id.slice(4)) : __PV__ ? pic(id) : await db.get<Blob>('blobs', `t:${id}`); if (!b) return; const i = await decode(b); kept.set(id, i); if (kept.size > 90) kept.delete(kept.keys().next().value!); return i; } catch { return; } finally { going.delete(id); } })(); going.set(id, p); return p;
 }
 /** The untouched original, for printing. Falls back to the quick copy. */
 export async function original(id: string): Promise<Img | undefined> { try { const b = __PV__ ? undefined : await db.get<Blob>('blobs', `o:${id}`); if (b && !b.type.startsWith('video/') && !/quicktime|mp4/.test(b.type)) return await decode(b); } catch { /* use the copy */ } return load(id); }

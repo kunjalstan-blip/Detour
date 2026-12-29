@@ -30,6 +30,7 @@ export function build(T: Trip, d: Notes, all: Photo[], t = Date.now()): Page[] {
   add({ key: 'cover', k: 'cover', title, sub: `Yunnan and Chengdu, January ${year}`, photos: star ? [star] : [], city: star?.city ?? 'dali' });
   add({ key: 'title', k: 'title', title, sub: `Yunnan and Chengdu, January ${year}` });
   add({ key: 'map', k: 'map', title: 'How we got there' });
+  const pre = ms.filter((m) => m.date < T.days[0].date).sort((a, b) => a.t - b.t); for (let i = 0; i < pre.length; i += 4) add({ key: `pre-${i}`, k: 'scraps', city: 'home', sub: 'Before we left', moments: pre.slice(i, i + 4), photos: ph.filter((q) => pre.slice(i, i + 4).some((z) => z.photo === q.id)) });
   let was = '' as CityId | '';
   let nth = 0, sheet = 0;
   for (const x of full) {

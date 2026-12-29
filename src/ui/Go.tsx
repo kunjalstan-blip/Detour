@@ -1,4 +1,5 @@
 import { Joins } from './Can';
+import { riding } from '../lib/ride';
 import { nextLook, type Want } from '../../live/vari';
 import { every } from '../../live/aero';
 import { useEffect, useMemo, useState } from 'react';
@@ -93,7 +94,7 @@ export function GoFlight({ f }: { f: Flight }) {
 }
 
 export function GoTrain({ r }: { r: Train }) {
-  const { trip, d } = useStore(), t = useNow(1000), [on, setOn] = useState(false), [no, setNo] = useState(r.no ?? ''), [dep, setDep] = useState(r.dep?.slice(11, 16) ?? ''), [arr, setArr] = useState(r.arr?.slice(11, 16) ?? ''), [seat, setSeat] = useState(r.seat ?? ''), [edit, setEdit] = useState(!r.booked);
+  const { trip, d, here } = useStore(), t = useNow(1000), ride = riding(trip!, now(), {}, d, here), [on, setOn] = useState(!!d.loc && ride?.i.id === r.id), [no, setNo] = useState(r.no ?? ''), [dep, setDep] = useState(r.dep?.slice(11, 16) ?? ''), [arr, setArr] = useState(r.arr?.slice(11, 16) ?? ''), [seat, setSeat] = useState(r.seat ?? ''), [edit, setEdit] = useState(!r.booked);
   const line = r.line.map(([, a, b]) => [a, b] as LL), gps = useGps(on, (x) => { const o = d.track[r.id]?.at(-1); if (!o || x.t - o[2] > 60000) write((y) => { y.fixes[r.id] = x; (y.track[r.id] ??= []).push([Math.round(x.lat * 1e4) / 1e4, Math.round(x.lon * 1e4) / 1e4, x.t]); }); });
   const fix = gps.fix ?? d.fixes[r.id], age = fix ? t - fix.t : 0, p = fix ? project(line, [fix.lat, fix.lon]) : null, onRoute = !!p && p.off < 40, stops = r.line.map(([n], i) => ({ n, f: project(line, line[i]).f })), next = onRoute ? stops.find((s) => s.f > p!.f + 0.004) : undefined;
   const save = () => { if (!/^\d\d:\d\d$/.test(dep)) return; void setTrip({ ...trip!, items: trip!.items.map((i) => (i.id === r.id ? { ...r, no: no.trim().toUpperCase() || undefined, dep: `${r.date}T${dep}:00+08:00`, arr: arr ? `${r.date}T${arr}:00+08:00` : undefined, seat: seat || undefined, booked: true } : i)) }); setEdit(false); };

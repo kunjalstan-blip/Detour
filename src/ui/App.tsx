@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Fit, Mark, Pic, calm, travel, useNow } from './bits';
-import { set, setTrip, useStore, wake } from './store';
+import { goTo, set, setTrip, useStore, wake } from './store';
 import { Now, isNight } from './Now';
 import { Credits, IdeaPage, Ideas } from './Ideas';
 import { GoFlight, GoTrain } from './Go';
@@ -11,6 +11,7 @@ import { Catch } from './Catch';
 import { doUndo } from './Can';
 import { Booked, StayPage } from './Booked';
 import { Book, Night, Setup } from './Book';
+import { riding, shown } from '../lib/ride';
 import { cityAt, isTrip, nextCity, today } from '../lib/trip';
 import { PLACE, type CityId } from '../content/lines';
 import { idea } from '../content/ideas';
@@ -21,6 +22,13 @@ const NAV = [['#/', 'Now'], ['#/ideas', 'Ideas'], ['#/booked', 'Booked'], ['#/bo
 const JUMP = __PV__?.jump ?? [];
 const deep = (h: string) => /^#\/(idea\/|stay|go|night|setup|credits|around)/.test(h), at: Record<string, number> = {};
 
+/** Opens the plane or train page by itself when you're on one. Go back to Now and it stays out of the way until you next open the app. */
+function useRide(h: string) {
+  const s = useStore(), t = useNow(20000);
+  useEffect(() => { let off = 0; const f = () => { if (document.hidden) off = Date.now(); else if (off && Date.now() - off > 5 * 60000) shown.clear(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  const r = s.trip && s.ready ? riding(s.trip, t, s.live, s.d, isRehearsing() ? undefined : s.here) : undefined, id = r ? `${r.i.id}${isRehearsing() ? 'r' : ''}` : '';
+  useEffect(() => { if (!r || shown.has(id) || (h !== '#/' && h !== '')) return; shown.add(id); goTo(`#/go/${r.i.id}`); }, [id, h, Math.floor(t / 20000)]);
+}
 const inBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone;
 
 export function App() {
@@ -29,8 +37,8 @@ export function App() {
     // Every move between screens can carry a photo with it.
     const move = (u: string) => {
       const from = cur.current; if (u === from) return; at[from] = scrollY; cur.current = u; if (!deep(from)) travel.from = from; const y = deep(from) && !deep(u) ? at[u] ?? 0 : 0;
-      const swap = () => { flushSync(() => setH(u)); scrollTo(0, y); }, d = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } };
-      if (d.startViewTransition && !calm()) void d.startViewTransition(swap).finished.catch(() => {}).then(() => { if (!deep(u)) { travel.id = ''; document.querySelectorAll<HTMLElement>('.ph').forEach((x) => { x.style.viewTransitionName = ''; }); } }); else swap();
+      const swap = () => { flushSync(() => setH(u)); scrollTo(0, y); }, d = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void>; ready: Promise<void> } };
+      if (d.startViewTransition && !calm()) { const v = d.startViewTransition(swap); v.ready.catch(() => {}); void v.finished.catch(() => {}).then(() => { if (!deep(u)) { travel.id = ''; document.querySelectorAll<HTMLElement>('.ph').forEach((x) => { x.style.viewTransitionName = ''; }); } }); } else swap();
     };
     if (!PV) { const f = () => move(location.hash || '#/'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }
     // The preview runs inside another page, so it keeps its own place.
@@ -40,7 +48,7 @@ export function App() {
   const T = s.trip, here: CityId = T ? cityAt(T, t) : 'home', [, page, id = ''] = h.split('/'), it = T?.items.find((i) => i.id === id), pl = page === 'idea' ? idea(id) : undefined;
   const wants = ((page === 'ideas' && id in PLACE ? id : here === 'home' || here === 'sky' ? (T && nextCity(T, t)?.city) || 'kunming' : here) as CityId);
   const look: CityId = page === 'ideas' ? wants : pl ? pl.city : it?.kind === 'stay' ? it.city : it?.kind === 'flight' ? 'sky' : it?.kind === 'train' ? (it.id === 't1' ? 'dali' : 'banna') : here, p = PLACE[look], night = !!T && isNight(here, t, today(T, t)?.tz ?? T.days[0].tz ?? T.tz) && (look === here || page === 'go');
-  usePing(T, t);
+  usePing(T, t); useRide(h);
   const css = { ['--field' as string]: night ? (look === 'sky' ? '#0a1a4a' : look === 'home' ? '#3a2b00' : `color-mix(in oklab, ${p.field} 62%, #000)`) : p.field, ['--ink' as string]: night ? '#ffffff' : p.ink, ['--pop' as string]: night && look === 'home' ? '#ffc21a' : p.pop, ['--popink' as string]: night && look === 'home' ? '#1a1200' : p.popInk };
   useLayoutEffect(() => { for (const [k, v] of Object.entries(css)) document.documentElement.style.setProperty(k, v); }, [look, night]);
   if (!s.ready) return null;

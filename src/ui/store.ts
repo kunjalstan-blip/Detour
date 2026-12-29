@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import * as db from '../lib/db';
-import { isTrip, type Trip } from '../lib/trip';
+import { isTrip, type Flight, type Trip } from '../lib/trip';
+import { riding, tookOff, touched } from '../lib/ride';
 import type { Live, Fix } from '../lib/flight';
 import { calendar, plan } from '../lib/nudges';
 import { ownPics } from '../content/pics';
@@ -59,7 +60,13 @@ function follow() {
     const c = p.coords, t = p.timestamp || Date.now(), fix: Fix = { lat: c.latitude, lon: c.longitude, t, acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined, course: c.heading != null && !Number.isNaN(c.heading) && (c.speed ?? 0) > 0.6 ? c.heading : undefined }; set({ here: fix, gps: 'on' });
     if (s.trip && c.accuracy < 90 && (fix.kmh ?? 0) < 200) { const day = dateIn(t, s.trip.days.find((x) => x.date === dateIn(t, x.tz ?? s.trip!.tz))?.tz ?? s.trip.tz), l = s.d.trail?.[day]?.at(-1); if (s.trip.days.some((x) => x.date === day) && (!l || km([l[0], l[1]], [fix.lat, fix.lon]) > 0.06 || t - l[2] > 6 * 60000)) write((y) => { ((y.trail ??= {})[day] ??= []).push([Math.round(fix.lat * 1e5) / 1e5, Math.round(fix.lon * 1e5) / 1e5, t]); }); }
     // In the air, whatever screen you're on, the flight keeps its position.
-    const f = (fix.kmh ?? 0) > 200 ? s.trip?.items.find((i) => i.kind === 'flight' && !i.whose && i.dep && t > Date.parse(i.dep) - 1200000 && t < Date.parse(i.arr) + 10800000) : undefined, old = f && s.d.fixes[f.id]; if (f && (!old || t - old.t > 60000)) write((y) => { y.fixes[f.id] = fix; (y.track[f.id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); });
+    const f = (fix.kmh ?? 0) > 200 ? s.trip?.items.find((i) => i.kind === 'flight' && !i.whose && i.dep && t > Date.parse(i.dep) - 1200000 && t < Date.parse(i.arr) + 10800000) : undefined, old = f && s.d.fixes[f.id]; if (f && (!old || t - old.t > 60000)) write((y) => { y.fixes[f.id] = fix; if (!y.took[f.id]) { const o = tookOff(f as Flight, fix); if (o) y.took[f.id] = o; } (y.track[f.id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); });
+    const T = s.trip; if (T) {
+      // Down at the other end: the flight closes itself.
+      const g = T.items.find((i): i is Flight => i.kind === 'flight' && !i.whose && !!i.dep && !s.d.landed[i.id] && !!s.d.took[i.id] && t > s.d.took[i.id] + 1500000 && touched(i, fix)); if (g) write((y) => { y.landed[g.id] = t; });
+      // On the line and moving like a train: the train page picks it up.
+      const r = riding(T, t, s.live, s.d, fix); if (r?.i.kind === 'train' && r.by === 'gps') { const id = r.i.id, o = s.d.track[id]?.at(-1); if (!o || t - o[2] > 45000) write((y) => { y.fixes[id] = fix; (y.track[id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); }); }
+    }
   }, (e) => set({ gps: e.code === 1 ? 'denied' : 'lost' }), { enableHighAccuracy: true, maximumAge: 4000, timeout: 40000 });
 }
 document.addEventListener('visibilitychange', follow);

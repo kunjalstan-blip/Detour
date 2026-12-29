@@ -43,7 +43,7 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 
 Each day plays as a flight over real terrain, with photos and videos lifted out at the spot. A solid line is a path the phone recorded or a booked train. Dots are a guess between photos.
 
-The pictures in `public/maps` come from the *Make maps* workflow (`maps/make.py`, then `maps/grade.py`). Contains modified Copernicus Sentinel data 2021–2026. Heights: Copernicus DEM, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the European Union and ESA. The phone fetches them once from this site and keeps them.
+The pictures in `public/maps` come from the *Make maps* workflow (`maps/make.py`, then `maps/grade.py`). The picture behind the long flights is NASA Blue Marble (`maps/world.py`). Contains modified Copernicus Sentinel data 2021–2026. Heights: Copernicus DEM, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the European Union and ESA. The phone fetches them once from this site and keeps them.
 
 ## The book and the film
 

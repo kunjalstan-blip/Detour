@@ -4,6 +4,7 @@ import { Fit, Head, Icon, Mark, Shot, useNow } from './bits';
 import { Reader, useSheet } from './Reader';
 import { Player } from './Film';
 import { Tonight, Went } from './Maps';
+import { Caught, Videos } from './Kept';
 import { build, type Moment, type Notes } from '../book/pages';
 import { allPhotos } from '../book/pics';
 import type { Quality } from '../book/print';
@@ -13,6 +14,7 @@ import { plan } from '../lib/nudges';
 import { PLACE } from '../content/lines';
 import { isTrip, today } from '../lib/trip';
 import { ago, dateIn, isRehearsing, jumpTo, niceDate, now, timeIn } from '../lib/clock';
+import { shown } from '../lib/ride';
 import { story } from '../lib/detours';
 import { clearPractice, importPhotos, type Photo } from '../lib/photos';
 import * as db from '../lib/db';
@@ -36,6 +38,7 @@ export function Book() {
     {note && <p className="lead" role="status">{note}</p>}
     <Went photos={ph} />
     {days.length > 0 && <section><h2>One day at a time</h2><div className="rail daysr">{days.map((x) => { const y = T.days.find((q) => q.date === x)!, c = PLACE[y.city], p = pages.find((q) => q.k === 'day' && q.date === x)?.photos[0]; return <button key={x} onClick={() => setF(x)} style={{ background: c.field, color: c.ink }} aria-label={`Watch ${niceDate(x)}, ${y.title}`}>{p && <Shot id={p.id} />}<b>{+x.slice(8)}</b><span>{y.title}</span></button>; })}</div></section>}
+    <Caught /><Videos />
     {!empty && <section className="paper"><h2>Make it real</h2><p>210 mm square, with bleed, ready for a photo-book printer. Or a small one to send.</p>{pd ? <><progress max={pages.length} value={pd[1]} /><div className="acts"><button className="pill" onClick={() => { halt.current = true; }}>Stop</button></div></> : file ? <div className="acts"><button className="pill solid" onClick={() => void give()}>Save the PDF, {Math.max(1, Math.round(file.size / 1e6))} MB</button><button className="pill" onClick={() => setFile(null)}>Make another</button></div> : <div className="acts"><button className="pill" onClick={() => void print('print')}>PDF for printing</button><button className="pill" onClick={() => void print('share')}>PDF to send</button></div>}</section>}
     {out.length > 0 && <section><button className="link" onClick={() => setTray(!tray)}>{tray ? 'Hide' : 'See'} {out.length} left out</button>{tray && <div className="tray">{out.map((p) => <button key={p.id} onClick={() => void flip(p)}><Shot id={p.id} /><span>{p.out === 'you' ? 'You removed it' : p.out === 'blurry' ? 'Blurry' : 'Double'}. Put back</span></button>)}</div>}</section>}
     <Backup />
@@ -50,7 +53,7 @@ function Backup() {
     setB('Packing');
     try {
       const { d, trip, live } = state(), files: Record<string, Uint8Array> = { 'detour.json': strToU8(JSON.stringify({ v: 1, at: now(), diary: d, trip, live, photos: await db.all('photos') })) };
-      for (const k of (await db.keys('blobs')) as string[]) if (orig || !k.startsWith('o:')) files[`blobs/${k.replace(':', '_')}`] = new Uint8Array(await (await db.get<Blob>('blobs', k))!.arrayBuffer());
+      for (const k of (await db.keys('blobs')) as string[]) if (!k.startsWith('f:') && (orig || !k.startsWith('o:'))) files[`blobs/${k.replace(':', '_')}`] = new Uint8Array(await (await db.get<Blob>('blobs', k))!.arrayBuffer());
       const f = new File([zipSync(files, { level: 0 }) as BlobPart], `detour-backup-${dateIn(Date.now(), 'Asia/Shanghai')}.zip`, { type: 'application/zip' });
       if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }).catch(() => {}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
       setB('');
@@ -121,7 +124,7 @@ export function Setup() {
     <section><h2>What leaves this phone</h2><p>Photos, notes, hotels and bookings never do. If you turn on live flights, your flight numbers, dates and sleeping hours go into your own GitHub repository as a secret. The flight service is asked about flight numbers and dates only, and the forecast is asked about four towns. The path you walk with the app open is kept here for your day maps. The app can contact GitHub and nothing else.</p></section>
     <section><h2>Your location</h2><p>{loc ? 'On. Detour follows you while it’s open: on planes and trains, and for what’s nearby. iPhones don’t let web apps do this once they’re closed.' : 'Turn it on for live position on planes and trains, and suggestions as you wander. It works in flight mode, best by a window.'} Your position stays on this phone.</p><div className="acts"><button className="pill" aria-pressed={!!loc} onClick={() => locateMe(!loc)}>{loc ? 'Turn it off' : 'Use my location'}</button>{Object.keys(trail ?? {}).length > 0 && <button className="pill" onClick={() => { write((x) => { x.trail = {}; }); }}>Forget where I’ve walked</button>}{loc && <a className="pill" href="#/around">Around you</a>}</div></section>
     {!__PV__ && <Practice />}
-    <section><h2>Rehearse</h2><p>Jump to any moment and see the app as it will be then. Nothing is saved.</p><label>China time<input id="jump" type="datetime-local" value={at} min={`${d0}T00:00`} max={`${d1}T23:59`} onChange={(e) => setAt(e.target.value)} /></label><div className="acts"><button className="pill solid" onClick={() => { jumpTo(`${at}:00+08:00`); set({}); goTo('#/'); }}>Go there</button>{isRehearsing() && <button className="pill" onClick={() => void wake()}>Back to now</button>}</div></section>
+    <section><h2>Rehearse</h2><p>Jump to any moment and see the app as it will be then. Nothing is saved.</p><label>China time<input id="jump" type="datetime-local" value={at} min={`${d0}T00:00`} max={`${d1}T23:59`} onChange={(e) => setAt(e.target.value)} /></label><div className="acts"><button className="pill solid" onClick={() => { shown.clear(); jumpTo(`${at}:00+08:00`); set({}); goTo('#/'); }}>Go there</button>{isRehearsing() && <button className="pill" onClick={() => void wake()}>Back to now</button>}</div></section>
     <section><h2>Photos</h2><p>The place photos are by people who shared them freely.</p><a className="pill" href="#/credits">Who took them</a></section>
     {!safe && <p className="warn">This browser isn’t letting the app save. Nothing you do here will be kept.</p>}{msg && <p className="lead" role="status">{msg}</p>}</main>;
 }
