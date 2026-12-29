@@ -8,8 +8,10 @@ from PIL import Image
 AREAS = {
   'base': (98.6, 21.2, 105.0, 31.4, 260, 900, 3), 'dali': (99.97, 25.54, 100.39, 25.96, 11.5, 60, 3), 'kunming': (102.56, 24.70, 103.42, 25.20, 22, 90, 3), 'kmcity': (102.60, 24.84, 102.92, 25.12, 10, 60, 3),
   'banna': (100.53, 21.80, 101.30, 22.16, 19.5, 80, 3), 'chengdu': (103.90, 30.28, 104.50, 30.78, 15, 90, 5), 'sydney': (151.00, -34.02, 151.34, -33.74, 10, 60, 3),
+  'coast': (149.40, -35.40, 154.20, -26.40, 250, 900, 3),
   'dali2': (99.35, 24.95, 101.05, 26.55, 60, 200, 3), 'kunming2': (101.90, 24.20, 103.60, 25.80, 60, 200, 3), 'banna2': (100.00, 21.25, 101.75, 22.85, 60, 200, 3), 'chengdu2': (103.20, 29.90, 104.95, 31.35, 60, 200, 4), 'sydney2': (150.35, -34.55, 151.75, -33.20, 50, 200, 3), 'brisbane': (152.60, -28.10, 153.60, -27.00, 32, 140, 3),
 }
+WIDE = ('base', 'coast')
 ENV = {**os.environ, 'AWS_NO_SIGN_REQUEST': 'YES', 'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR', 'CPL_VSIL_CURL_ALLOWED_EXTENSIONS': '.tif', 'GDAL_HTTP_MAX_RETRY': '6', 'GDAL_HTTP_RETRY_DELAY': '3', 'GDAL_CACHEMAX': '1500', 'VSI_CACHE': 'TRUE'}
 def run(*a):
     r = subprocess.run([str(x) for x in a], env=ENV, capture_output=True, text=True)
@@ -27,8 +29,8 @@ def inside(x, y, ring):
         if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
     return c
 def picture(name, w, s, e, n, res, years):
-    k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); G = 26 if name == 'base' else 14
-    f = search([w, s, e, n], years, 6 if name == 'base' else 12); days = defaultdict(list)
+    k = math.cos(math.radians((s + n) / 2)); W, H = round((e - w) * 111320 * k / res), round((n - s) * 110950 / res); G = 26 if name in WIDE else 14
+    f = search([w, s, e, n], years, 6 if name in WIDE else 12); days = defaultdict(list)
     f = [x for x in f if x['assets']['visual']['href'].startswith('https://')]
     for x in f: days[x['properties']['datetime'][:10]].append(x)
     pts = [(w + (e - w) * (i + .5) / G, s + (n - s) * (j + .5) / G) for i in range(G) for j in range(G)]; score = []
@@ -39,20 +41,20 @@ def picture(name, w, s, e, n, res, years):
             for i, p in enumerate(pts):
                 if any(inside(*p, r) for r in rings): cov[i] = min(cov.get(i, 99), x['properties']['eo:cloud_cover'])
         m = int(d[5:7]); dry = 0 if m in (11, 12, 1, 2) else 1.5 if m in (3, 10) else 4  # January is dry and gold in Yunnan; other months look like another place
-        if name in ('sydney', 'chengdu'): dry *= .4
+        if name in ('sydney', 'sydney2', 'brisbane', 'coast', 'chengdu'): dry *= .4
         score.append((d, cov, dry))
     left, pick = set(range(len(pts))), []
-    while left and len(pick) < (16 if name == 'base' else 6):
+    while left and len(pick) < (16 if name in WIDE else 6):
         best = max(score, key=lambda q: sum(max(0, 9 - q[1][i] - q[2]) for i in q[1] if i in left), default=None)
         if not best or not (left & set(best[1])): break
         pick.append(best[0]); left -= set(best[1])
     # A spare day or two, to fill what the outlines promised and the pictures didn't have.
-    pick += [q[0] for q in sorted(score, key=lambda q: -sum(max(0, 9 - c - q[2]) for c in q[1].values())) if q[0] not in pick][:4 if name == 'base' else 2]
+    pick += [q[0] for q in sorted(score, key=lambda q: -sum(max(0, 9 - c - q[2]) for c in q[1].values())) if q[0] not in pick][:4 if name in WIDE else 2]
     print(name, W, H, len(f), 'images;', pick, flush=True); base = np.zeros((H, W, 3), np.float32); have = np.zeros((H, W), np.float32)
     for d in pick:
         if have.min() > .99: break
         src = ['/vsicurl/' + x['assets']['visual']['href'] for x in sorted(days[d], key=lambda x: -x['properties']['eo:cloud_cover'])]; t = f'/tmp/{name}-{d}.tif'
-        def warp(l): run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average' if name == 'base' else 'cubic', '-srcnodata', '0', '-dstnodata', '0', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS', '-wm', '1000', *l, t)
+        def warp(l): run('gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:4326', '-te', w, s, e, n, '-ts', W, H, '-r', 'average' if name in WIDE else 'cubic', '-srcnodata', '0', '-dstnodata', '0', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS', '-wm', '1000', *l, t)
         try: warp(src)
         except RuntimeError as x:
             print(name, d, 'one by one:', str(x)[:160], flush=True); os.path.exists(t) and os.remove(t); fine = []
@@ -112,6 +114,6 @@ def heights(name, w, s, e, n, res):
 os.makedirs('out', exist_ok=True); info = {}
 for name in (sys.argv[1:] or AREAS):
     w, s, e, n, res, hres, years = AREAS[name]
-    try: Hh = heights(name, w, s, e, n, hres); P = stacked(name, w, s, e, n, res, years, 7 if name == 'base' else 9) if name in ('base', 'chengdu') or name.endswith('2') else picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
+    try: Hh = heights(name, w, s, e, n, hres); P = stacked(name, w, s, e, n, res, years, 7 if name in WIDE else 9) if name in ('base', 'chengdu') or name.endswith('2') else picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
     except Exception as x: print('FAILED', name, repr(x), flush=True)
 json.dump(info, open('out/maps.json', 'w')); print(json.dumps(info))
