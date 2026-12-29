@@ -6,11 +6,11 @@ import { depTime, keyOf, type Fix, type Live } from './flight';
 import { km, type LL } from './geo';
 import { sun } from './sun';
 import { myFlights, stays, tonight, trains, type Flight, type Stay, type Trip } from './trip';
-export interface Taste { want: Record<string, number>; been: Record<string, number>; no?: Record<string, number>; nights: Record<string, unknown>; landed: Record<string, number> }
+export interface Taste { want: Record<string, number>; been: Record<string, number>; no?: Record<string, number>; learn?: { like: Partial<Record<Mood, number>>; best: Partial<Record<Mood, { id: string; ms: number }>> }; nights: Record<string, unknown>; landed: Record<string, number> }
 export interface Tip { id: string; kind: 'place' | 'here' | 'leave' | 'driver' | 'light' | 'night'; title: string; why: string; url: string; idea?: Idea; away?: number; score: number }
 const MIN = 60000, H = 60 * MIN;
 /** Only hours the plan states. [opens, closes, days shut (0 is Sunday)] in minutes. */
-const HOURS: Record<string, [number, number, number[]]> = { museum: [540, 1020, [1]], market: [1080, 1440, []], renmin: [1140, 1440, []], cruise: [1140, 1320, []] };
+export const HOURS: Record<string, [number, number, number[]]> = { museum: [540, 1020, [1]], market: [1080, 1440, []], renmin: [1140, 1440, []], cruise: [1140, 1320, []] };
 type When = 'morning' | 'late' | 'dark' | '';
 export const when = (i: Idea): When => { const s = i.light ?? ''; return i.mood === 'After dark' || /dark|night/i.test(s) ? 'dark' : /sun|afternoon|sunset/i.test(s) ? 'late' : /morning|early/i.test(s) ? 'morning' : ''; };
 /** Said in a sentence. */
@@ -23,7 +23,7 @@ export function due(T: Trip, t: number, live: Record<string, Live>) {
   const l = [...myFlights(T).filter((f) => !f.whose && f.dep).map((f) => ({ i: f as Flight, at: depTime(f, live[keyOf(f)])!, lead: f.lead ?? 180, name: f.no })), ...trains(T).filter((r) => r.dep).map((r) => ({ i: r, at: Date.parse(r.dep!), lead: 90, name: 'the train' }))].filter((x) => x.at > t).sort((a, b) => a.at - b.at)[0];
   return l ? { ...l, go: l.at - l.lead * MIN } : undefined;
 }
-export function taste(d: Taste): Record<Mood, number> { const o = { Outside: 0, Eat: 0, Slow: 0, 'After dark': 0 }; for (const i of IDEAS) { if (d.want[i.id]) o[i.mood] += 2; if (d.been[i.id]) o[i.mood] += 2; if (d.no?.[i.id]) o[i.mood] -= 1; } for (const k in o) o[k as Mood] = Math.max(-6, Math.min(8, o[k as Mood])); return o; }
+export function taste(d: Taste): Record<Mood, number> { const o = { Outside: 0, Eat: 0, Slow: 0, 'After dark': 0 }; for (const i of IDEAS) { if (d.want[i.id]) o[i.mood] += 2; if (d.been[i.id]) o[i.mood] += 2; if (d.no?.[i.id]) o[i.mood] -= 1; } for (const [m, v] of Object.entries(d.learn?.like ?? {})) o[m as Mood] += v; for (const k in o) o[k as Mood] = Math.max(-6, Math.min(8, o[k as Mood])); return o; }
 /** Near places worth knowing about right now, best first, each with its reason. */
 export function near(T: Trip, t: number, d: Taste, live: Record<string, Live>, at: LL, tz = T.tz, reach = 60): Tip[] {
   const m = minsIn(t, tz), date = dateIn(t, tz), dow = new Date(`${date}T12:00:00Z`).getUTCDay(), s = sun(date, at[0], at[1]), toDark = s.set - t, up = t > s.rise && t < s.set, like = taste(d), n = due(T, t, live), room = n ? (n.go - t) / MIN : 1e9, loose = T.loose?.[date] ?? [], out: Tip[] = [];
@@ -40,7 +40,7 @@ export function near(T: Trip, t: number, d: Taste, live: Record<string, Live>, a
     if (i.mood === 'Eat') { if (meal) { sc += 15; why ||= m < 600 ? 'Breakfast, sorted' : m < 900 ? 'About lunchtime' : 'About dinnertime'; } else sc -= 14; }
     if (m < 390 || m > 1395) sc -= 30;
     if (d.want[i.id]) { sc += 16; why = why ? `You kept this. ${why}` : 'You kept this one'; } else if (loose.includes(i.id)) { sc += 13; why ||= 'You had this in mind for today'; }
-    sc += like[i.mood]; if (!why && like[i.mood] >= 4) why = `You keep choosing ${({ Outside: 'the outdoors', Eat: 'food', Slow: 'the slow ones', 'After dark': 'nights out' } as const)[i.mood]}`;
+    sc += like[i.mood]; const b = d.learn?.best[i.mood]; if (!why && b && (d.learn?.like[i.mood] ?? 0) >= 2 && b.id !== i.id && b.ms > 25 * MIN) why = `You stayed ${Math.round(b.ms / MIN / 5) * 5} minutes at ${IDEAS.find((x) => x.id === b.id)?.name}, so maybe this`; if (!why && like[i.mood] >= 4) why = `You keep choosing ${({ Outside: 'the outdoors', Eat: 'food', Slow: 'the slow ones', 'After dark': 'nights out' } as const)[i.mood]}`;
     if (!why) why = a < 0.6 ? 'You’re practically there' : i.hook.replace(/\.$/, '');
     out.push({ id: i.id, kind: a < 0.16 ? 'here' : 'place', title: i.name, why, url: `#/idea/${i.id}`, idea: i, away: a, score: sc });
   }

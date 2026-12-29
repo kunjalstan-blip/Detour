@@ -4,6 +4,7 @@ import { goTo, react, useStore, write } from './store';
 import { PLACE, type CityId } from '../content/lines';
 import { IDEAS, MOODS, amap, type Idea, type Mood } from '../content/ideas';
 import { pic, CREDITS } from '../content/pics';
+import { CanIt } from './Can';
 import { away, mood } from './Now';
 import { niceDate, dateIn, minsIn } from '../lib/clock';
 
@@ -23,7 +24,7 @@ export function IdeaPage({ i }: { i: Idea }) {
   const { trip, d } = useStore(), t = useNow(60000), want = !!d.want[i.id], been = !!d.been[i.id], [drv, setD] = useState(false), near = IDEAS.filter((x) => x.city === i.city && x.id !== i.id).sort((a, b) => Math.hypot(a.lat - i.lat, a.lon - i.lon) - Math.hypot(b.lat - i.lat, b.lon - i.lon)).slice(0, 4);
   const facts: [string, string | undefined][] = [['Best light', i.light], ['Takes', i.time], ['Order', i.eat], ['From where you sleep', away(trip!, i, t)], ['Good to know', i.know]];
   return <main className="one"><div className="lead-photo"><Pic k={i.pic} zh={i.zh} style={{ viewTransitionName: 'travel' }} /><Back to={travel.from || `#/ideas/${i.city}`} />{i.cap && <small className="cap">{i.cap}</small>}</div>
-    <div className="text"><p className="zh" lang="zh">{i.zh}</p><Fit max={84} as="h1">{i.name}</Fit><p className="hook">{i.hook}</p><p>{i.about}</p>
+    <div className="text"><p className="zh" lang="zh">{i.zh}</p><Fit max={84} as="h1">{i.name}</Fit><p className="hook">{i.hook}</p><CanIt i={i} /><p>{i.about}</p>
       <dl>{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <div className="acts"><button className="pill" aria-pressed={want} onClick={() => { write((x) => { if (want) delete x.want[i.id]; else x.want[i.id] = t; }); if (!want) react('want'); }}><Icon k="heart" solid={want} />{want ? 'Kept' : 'Keep'}</button><button className="pill" aria-pressed={been} onClick={() => { write((x) => { if (been) delete x.been[i.id]; else x.been[i.id] = t; }); if (!been) react('been'); }}><Icon k="check" />{been ? 'Been' : 'We went'}</button><a className="pill" href={amap(i)} target="_blank" rel="noreferrer">Open in Amap</a><button className="pill" onClick={() => setD(true)}>Show the driver</button></div>
     </div>
@@ -31,4 +32,4 @@ export function IdeaPage({ i }: { i: Idea }) {
     {drv && <Driver zh={i.zh} en={i.name} close={() => setD(false)} />}
   </main>;
 }
-export function Credits() { return <main className="page credits"><header className="head"><Back to="#/setup" /><h1>Photos</h1></header><p className="lead">Every place photo, and who took it. Yours take over in the book.</p><dl>{CREDITS.map(([k, t, b, l]) => <div key={k}><dt>{t}</dt><dd>{b}, {l}</dd></div>)}</dl><h2>The view from the plane</h2><p className="lead">Earth by day and night: NASA Blue Marble and Black Marble, from NASA’s GIBS service. The clouds are made up, not today’s weather. Towns: GeoNames, CC BY 4.0.</p><p className="lead">Photos from Wikimedia Commons, cropped. Licence texts: creativecommons.org/licenses.</p></main>; }
+export function Credits() { return <main className="page credits"><header className="head"><Back to="#/setup" /><h1>Photos</h1></header><p className="lead">Every place photo, and who took it. Yours take over in the book.</p><dl>{CREDITS.map(([k, t, b, l]) => <div key={k}><dt>{t}</dt><dd>{b}, {l}</dd></div>)}</dl><h2>The view from the plane</h2><p className="lead">Earth by day and night: NASA Blue Marble and Black Marble, from NASA’s GIBS service. The clouds are made up, not today’s weather. Towns: GeoNames, CC BY 4.0. Forecasts: Open-Meteo, CC BY 4.0.</p><h2>The day maps</h2><p className="lead">Contains modified Copernicus Sentinel data, 2021 to 2026. Heights: Copernicus DEM, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the European Union and ESA. Colours adjusted, mountains drawn a little taller.</p><p className="lead">Photos from Wikimedia Commons, cropped. Licence texts: creativecommons.org/licenses.</p></main>; }

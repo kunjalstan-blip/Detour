@@ -10,7 +10,7 @@ import type { Trip } from '../lib/trip';
 import type { Photo } from '../lib/photos';
 import * as db from '../lib/db';
 
-const N = 14, cache = new Map<string, string>(), sig = (p: Page) => `${p.key}|${p.v}|${p.n}|${p.title}|${p.photos.map((x) => x.id + (p.caps[x.id] ?? '')).join()}|${p.quote ?? ''}${p.bite ?? ''}|${(p.moments ?? []).map((m) => m.id + (m.text ?? '')).join()}|${(p.stamps ?? []).length}|${(p.stats ?? []).join()}`;
+const N = 14, cache = new Map<string, string>(), sig = (p: Page) => `${p.key}|${p.v}|${p.n}|${p.title}|${p.photos.map((x) => x.id + (p.caps[x.id] ?? '')).join()}|${p.quote ?? ''}${p.bite ?? ''}|${(p.moments ?? []).map((m) => m.id + (m.text ?? '')).join()}|${(p.stamps ?? []).length}|${(p.stats ?? []).join()}|${p.story ? p.story.stops.map((s) => s.name).join() + p.story.plan.map((x) => x.done).join() : ''}`;
 const flying = new Map<string, Promise<string>>();
 /** One page as a picture, painted once and remembered. */
 export function sheet(T: Trip, p: Page, px = 1040): Promise<string> {

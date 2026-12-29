@@ -1,3 +1,4 @@
+import { Joins } from './Can';
 import { nextLook, type Want } from '../../live/vari';
 import { every } from '../../live/aero';
 import { useEffect, useMemo, useState } from 'react';
@@ -77,6 +78,7 @@ export function GoFlight({ f }: { f: Flight }) {
       {!f.whose && d.took[f.id] && !l?.offAct && flying && w.f < 0.3 && <button className="link" onClick={() => write((x) => { delete x.took[f.id]; delete x.fixes[f.id]; })}>Tapped takeoff by mistake? Undo</button>}
       <div className="legs"><div><span>{f.from.name}</span><b>{dep ? timeIn(dep, f.from.tz) : '—'}</b>{late >= 5 && f.dep && <s>{timeIn(Date.parse(f.dep), f.from.tz)}</s>}<em>{[l?.term ? `Terminal ${l.term}` : f.from.terminal, l?.gate && `Gate ${l.gate}`].filter(Boolean).join(', ') || 'Gate: see the airport boards'}</em></div>
         <div><span>{f.to.name}</span><b>{timeIn(arr, f.to.tz)}</b><em>{[l?.termTo ? `Terminal ${l.termTo}` : f.to.terminal, l?.gateTo && `Gate ${l.gateTo}`, l?.bag && `Belt ${l.bag}`].filter(Boolean).join(', ')}</em></div></div>
+      {!f.whose && !l?.cancelled && <Joins T={trip!} only={f.id} />}
       {f.arrUnsure && !l && <p className="warn">{f.arrUnsure}</p>}
       {l?.inbound && !flying && w.phase !== 'landed' && <p className="inb"><Icon k="plane" /><span><b>Your plane {l.inbound.landed ? 'is here' : `is coming from ${l.inbound.from ?? 'elsewhere'}`}</b><br />{l.inbound.no}{l.inbound.eta && !l.inbound.landed ? `, due ${timeIn(l.inbound.eta, f.from.tz)}` : ''}</span></p>}
       <p className="fresh">{l ? (l.mine ? `You updated this ${ago(t - l.fetched)}.` : `Live from ${l.src ?? 'FlightAware'}, ${ago(t - l.fetched)}${l.aircraft ? `. ${l.aircraft}${l.reg ? `, ${l.reg}` : ''}` : ''}.${soon ? ` Next look about ${timeIn(soon, f.from.tz)}.` : ''}`) : net === 'off' ? <>Times from your ticket. <a className="link" href="#/setup">Turn on live flights</a></> : dep && dep - t > 46 * 3600000 ? `Times from your ticket. Live from two days before. ${dur(airTime(f, l))} in the air.` : dep ? `Times from your ticket. ${dur(airTime(f, l))} in the air.` : 'Times from the booking.'}</p>

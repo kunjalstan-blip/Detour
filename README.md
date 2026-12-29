@@ -31,6 +31,20 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 - **Out of the window.** Towns, seas and mountains coming up, and which side to look.
 - **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The Amap buttons open Amap with your position, only when tapped.
 
+## Can we?
+
+`src/lib/can.ts` works out what still fits: time, distance, light, opening hours, the next booking and every connection. The forecast for the four towns comes with the flight job, from Open-Meteo (CC BY 4.0, no key).
+
+## Detours
+
+`src/lib/detours.ts` compares the plan with where the photos were taken, finds the biggest thing nobody planned, and asks one question about it in the evening. The answer goes in the book. All of it runs on the phone.
+
+## Day maps
+
+Each day plays as a flight over real terrain, with photos and videos lifted out at the spot. A solid line is a path the phone recorded or a booked train. Dots are a guess between photos.
+
+The pictures in `public/maps` come from the *Make maps* workflow (`maps/make.py`, then `maps/grade.py`). Contains modified Copernicus Sentinel data 2021–2026. Heights: Copernicus DEM, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the European Union and ESA. The phone fetches them once from this site and keeps them.
+
 ## The book and the film
 
 - **Catch a moment.** The + button keeps a line, a mood, a photo or fifteen seconds of voice.

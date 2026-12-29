@@ -5,6 +5,7 @@ import { cityNear, far, foot, lead, near, type Tip } from '../lib/smart';
 import { amapNear } from '../content/ideas';
 import { cityAt, nextCity, today, tonight } from '../lib/trip';
 import { PLACE } from '../content/lines';
+import { joinTip } from './Can';
 import { bearing, type LL } from '../lib/geo';
 import { ago, isRehearsing } from '../lib/clock';
 
@@ -13,7 +14,7 @@ const NO = (id: string, t: number) => write((x) => { (x.no ??= {})[id] = t; });
 let held = new Set<string>();
 export function useAround() {
   const { trip, d, live, here: real } = useStore(), T = trip!, t = useNow(30000), city = cityAt(T, t), night = tonight(T, t), bed = night?.city === city ? night : undefined, sham = (__PV__ || isRehearsing()) && city !== 'home' && city !== 'sky', here = sham ? { lat: bed?.lat ?? PLACE[city].lat, lon: bed?.lon ?? PLACE[city].lon, t, acc: 20, pretend: true } : real && t - real.t < 2700000 ? real : undefined, tz = today(T, t)?.tz ?? T.tz, at: LL | undefined = here ? [here.lat, here.lon] : undefined, spot = at ? `${at[0].toFixed(4)},${at[1].toFixed(4)}` : '';
-  return useMemo(() => { const raw = at ? near(T, t, d, live, at, tz) : [], n = raw.sort((a, b) => b.score + (held.has(b.id) ? 4 : 0) - a.score - (held.has(a.id) ? 4 : 0)), l = lead(T, t, d, live, at, city, tz); held = new Set(n.slice(0, 2).map((x) => x.id)); return { t, T, city, at, here, near: n, first: l.filter((x) => !d.no?.[x.id] || t - d.no[x.id] > 6 * 3600000) }; }, [spot, Math.floor(t / 60000), d, live, T, here?.t]);
+  return useMemo(() => { const raw = at ? near(T, t, d, live, at, tz) : [], n = raw.sort((a, b) => b.score + (held.has(b.id) ? 4 : 0) - a.score - (held.has(a.id) ? 4 : 0)), l = lead(T, t, d, live, at, city, tz); held = new Set(n.slice(0, 2).map((x) => x.id)); return { t, T, city, at, here, near: n, first: [joinTip(T, live, t), ...l].filter((x) => !!x).filter((x) => !d.no?.[x.id] || t - d.no[x.id] > 6 * 3600000) }; }, [spot, Math.floor(t / 60000), d, live, T, here?.t]);
 }
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 type A = ReturnType<typeof useAround>;

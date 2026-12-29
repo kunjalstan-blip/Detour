@@ -14,10 +14,10 @@ export function load(id: string): Promise<Img | undefined> {
   const p = (async () => { try { const b = __PV__ ? pic(id) : await db.get<Blob>('blobs', `t:${id}`); if (!b) return; const i = await decode(b); kept.set(id, i); if (kept.size > 90) kept.delete(kept.keys().next().value!); return i; } catch { return; } finally { going.delete(id); } })(); going.set(id, p); return p;
 }
 /** The untouched original, for printing. Falls back to the quick copy. */
-export async function original(id: string): Promise<Img | undefined> { try { const b = __PV__ ? undefined : await db.get<Blob>('blobs', `o:${id}`); if (b) return await decode(b); } catch { /* use the copy */ } return load(id); }
+export async function original(id: string): Promise<Img | undefined> { try { const b = __PV__ ? undefined : await db.get<Blob>('blobs', `o:${id}`); if (b && !b.type.startsWith('video/') && !/quicktime|mp4/.test(b.type)) return await decode(b); } catch { /* use the copy */ } return load(id); }
 /** Photos in the diary, or sample ones in the preview. */
 export async function allPhotos(T: Trip): Promise<Photo[]> {
-  if (__PV__) return Promise.all(__PV__.photos.map(async (x, n) => { const i = (await load(x.pic))!; return { id: x.pic, name: x.pic, t: Date.parse(`${x.date}T${x.hm}:00+08:00`), date: x.date, hm: x.hm, city: T.days.find((d) => d.date === x.date)?.city ?? 'home', place: x.place || undefined, w: i.width, h: i.height, sharp: 10 + (n % 5), hash: '', size: 1, timeFrom: 'photo' as const }; }));
+  if (__PV__) return Promise.all(__PV__.photos.map(async (x, n) => { const i = (await load(x.pic))!; return { id: x.pic, name: x.pic, t: Date.parse(`${x.date}T${x.hm}:00+08:00`), date: x.date, hm: x.hm, city: T.days.find((d) => d.date === x.date)?.city ?? 'home', place: x.place || undefined, w: i.width, h: i.height, sharp: 10 + (n % 5), hash: '', size: 1, timeFrom: 'photo' as const, lat: x.lat, lon: x.lon, clip: x.clip }; }));
   return db.all<Photo>('photos').then((x) => x.sort((a, b) => a.t - b.t));
 }
 export const fonts = () => Promise.all([document.fonts.load('400 40px Hand'), document.fonts.load('800 40px Archivo'), document.fonts.load('400 40px Huangyou', '昆明大理西双版纳成都天空出发')]).catch(() => {});

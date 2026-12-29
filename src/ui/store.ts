@@ -5,11 +5,16 @@ import type { Live, Fix } from '../lib/flight';
 import { calendar, plan } from '../lib/nudges';
 import { ownPics } from '../content/pics';
 import * as link from '../lib/link';
+import type { Forecast } from '../lib/can';
 import { now, isRehearsing, jumpTo } from '../lib/clock';
 import { LIVE, REACT, pick } from '../content/lines';
+import { learn, type Learnt } from '../lib/detours';
+import { dateIn } from '../lib/clock';
+import { km } from '../lib/geo';
+import type { Photo } from '../lib/photos';
 import type { Moment, Notes } from '../book/pages';
 
-export interface Night { photo?: string; bite?: string; funny?: string; voice?: string; at: number }
+export interface Night { /** The evening's one question, and the answer. */ q?: string; a?: string; photo?: string; bite?: string; funny?: string; voice?: string; at: number }
 /** The diary. Every field is kept for the photo book, whatever the app shows today. */
 export interface Diary {
   /** Places kept for later, and places you went. */
@@ -19,11 +24,12 @@ export interface Diary {
   fixes: Record<string, Fix>; track: Record<string, [number, number, number][]>;
   /** Suggestions waved away, and when. Location switched on. How many hellos today. */
   no?: Record<string, number>; loc?: boolean; moments?: Moment[]; book?: Notes['book']; hello?: { day: string; ids: string[] };
+  /** Where the phone was while the app was open, by day. Kept only here, for the map of each day. */ trail?: Record<string, [number, number, number][]>; learn?: Learnt;
 }
 const empty = (): Diary => ({ want: {}, been: {}, nights: {}, took: {}, landed: {}, ready: {}, fixes: {}, track: {} });
 /** Where live flights stand. `off` until set up; `wait` until the first answer arrives. */
 export type Net = 'quiet' | 'off' | 'wait' | 'ok' | 'fail' | 'nokey' | 'badkey' | 'spent' | 'wrong';
-interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; /** Where the phone is, while the app is open. Never saved, except along a flight. */ here?: Fix & { pretend?: boolean }; gps?: 'on' | 'denied' | 'lost'; test?: [number, number, string]; timer?: boolean; toast: { text: string; id: number; u?: string } | null; safe: boolean }
+interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; /** Where the phone is, while the app is open. */ here?: Fix & { pretend?: boolean }; gps?: 'on' | 'denied' | 'lost'; test?: [number, number, string]; timer?: boolean; wx?: Forecast; toast: { text: string; id: number; u?: string } | null; safe: boolean }
 let s: S = { ready: false, trip: null, d: empty(), live: {}, net: 'off', seen: 0, toast: null, safe: true };
 const subs = new Set<() => void>();
 export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
@@ -51,6 +57,7 @@ function follow() {
   if (!want) { navigator.geolocation.clearWatch(watch); watch = 0; return; }
   watch = navigator.geolocation.watchPosition((p) => {
     const c = p.coords, t = p.timestamp || Date.now(), fix: Fix = { lat: c.latitude, lon: c.longitude, t, acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined, course: c.heading != null && !Number.isNaN(c.heading) && (c.speed ?? 0) > 0.6 ? c.heading : undefined }; set({ here: fix, gps: 'on' });
+    if (s.trip && c.accuracy < 90 && (fix.kmh ?? 0) < 200) { const day = dateIn(t, s.trip.days.find((x) => x.date === dateIn(t, x.tz ?? s.trip!.tz))?.tz ?? s.trip.tz), l = s.d.trail?.[day]?.at(-1); if (s.trip.days.some((x) => x.date === day) && (!l || km([l[0], l[1]], [fix.lat, fix.lon]) > 0.06 || t - l[2] > 6 * 60000)) write((y) => { ((y.trail ??= {})[day] ??= []).push([Math.round(fix.lat * 1e5) / 1e5, Math.round(fix.lon * 1e5) / 1e5, t]); }); }
     // In the air, whatever screen you're on, the flight keeps its position.
     const f = (fix.kmh ?? 0) > 200 ? s.trip?.items.find((i) => i.kind === 'flight' && !i.whose && i.dep && t > Date.parse(i.dep) - 1200000 && t < Date.parse(i.arr) + 10800000) : undefined, old = f && s.d.fixes[f.id]; if (f && (!old || t - old.t > 60000)) write((y) => { y.fixes[f.id] = fix; (y.track[f.id] ??= []).push([Math.round(fix.lat * 1e4) / 1e4, Math.round(fix.lon * 1e4) / 1e4, t]); });
   }, (e) => set({ gps: e.code === 1 ? 'denied' : 'lost' }), { enableHighAccuracy: true, maximumAge: 4000, timeout: 40000 });
@@ -58,6 +65,8 @@ function follow() {
 document.addEventListener('visibilitychange', follow);
 export function locateMe(on: boolean) { write((x) => { x.loc = on; }); if (!on) set({ here: undefined, gps: undefined }); follow(); }
 
+/** After photos arrive: what did you linger over? */
+export async function relearn() { if (!s.trip || __PV__) return; try { const p = await db.all<Photo>('photos'), l = learn(s.trip, s.d, p); write((x) => { x.learn = l; }); } catch { /* next time */ } }
 let tid = 0;
 export const say = (text: string, u?: string, ms = 2600) => { const id = ++tid; set({ toast: { text, id, u } }); setTimeout(() => { if (s.toast?.id === id) set({ toast: null }); }, ms); };
 export function react(k: keyof typeof REACT) { say(pick(REACT[k])); buzz(); }
@@ -68,7 +77,7 @@ export async function setTrip(t: Trip) { ownPics(t.pics); set({ trip: t }); awai
 /** The words for alerts, kept where the service worker can find them. */
 const pack = () => s.trip && save('pack', { lines: LIVE, names: Object.fromEntries(s.trip.items.flatMap((i) => (i.kind === 'flight' ? [[`${i.icao}|${i.date}`, { no: i.no, u: `#/go/${i.id}` }]] : []))) });
 /** A flight moved: you say so, and everything that depends on it follows. Kept beside the ticket times, which stay as they were. */
-export function moveFlight(l: Live | null, key: string) { const live = { ...s.live }; if (l) live[key] = l; else delete live[key]; set({ live }); void save('live', { live, seen: s.seen }); }
+export function moveFlight(l: Live | null, key: string) { const live = { ...s.live }; if (l) live[key] = l; else delete live[key]; set({ live }); void save('live', { live, seen: s.seen, wx: s.wx }); }
 /** Reminders still to come, as a calendar file built here on the phone. */
 export const reminders = () => { const n = plan(s.trip!, now(), s.live); return { n, text: calendar(n, now()) }; };
 const merge = (rows: Live[]) => { const live = { ...s.live }; for (const l of rows) if ((live[l.key]?.fetched ?? 0) <= l.fetched) live[l.key] = l; return live; };
@@ -77,19 +86,19 @@ let busy = false;
 export async function refresh() {
   if (__PV__ || busy || !s.trip || isRehearsing()) return; const l = await link.load(); if (!l?.copied) return set({ net: 'off' });
   busy = true;
-  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: r.err === 'fail' ? 'quiet' : (r.err as Net) ?? 'ok', test: r.test, timer: r.timer }); await save('live', { live, seen }); } } catch { set({ net: 'fail' }); }
+  try { const r = await link.pull(l); if (r === 'none') set({ net: 'wait' }); else if (r === 'wrong') set({ net: 'wrong' }); else { const live = merge(Object.values(r.live)), seen = r.at ?? now(); set({ live, seen, net: r.err === 'fail' ? 'quiet' : (r.err as Net) ?? 'ok', test: r.test, timer: r.timer, wx: r.wx ?? s.wx }); await save('live', { live, seen, wx: s.wx }); } } catch { set({ net: 'fail' }); }
   busy = false;
 }
 /** An alert may have brought newer times than the web did. */
 const reread = async () => { const o = await db.get<{ live: Record<string, Live> }>('kv', 'live').catch(() => undefined); if (o && !isRehearsing()) set({ live: merge(Object.values(o.live)) }); };
 export async function boot(pv?: Preview | null) {
   try {
-    const [trip, diary, live] = await Promise.all([db.get<Trip>('kv', 'trip'), db.get<Diary>('kv', 'diary'), db.get<{ live: Record<string, Live>; seen?: number }>('kv', 'live')]);
-    set({ trip: isTrip(trip) ? trip : null, d: { ...empty(), ...diary }, live: live?.live ?? {}, seen: live?.seen ?? 0 });
+    const [trip, diary, live] = await Promise.all([db.get<Trip>('kv', 'trip'), db.get<Diary>('kv', 'diary'), db.get<{ live: Record<string, Live>; seen?: number; wx?: Forecast }>('kv', 'live')]);
+    set({ trip: isTrip(trip) ? trip : null, d: { ...empty(), ...diary }, live: live?.live ?? {}, seen: live?.seen ?? 0, wx: live?.wx });
     void navigator.storage?.persist?.();
   } catch { set({ safe: false }); }
   if (!s.trip && isTrip(pv?.trip)) set({ trip: pv.trip });
-  if (pv) { jumpTo(pv.at); for (const [k, v] of pv.took) s.d.took[k] = Date.parse(v); }
+  if (pv) { set({ wx: pv.wx ? { at: Date.parse(pv.at), c: pv.wx } : undefined }); jumpTo(pv.at); for (const [k, v] of pv.took) s.d.took[k] = Date.parse(v); }
   ownPics(s.trip?.pics); set({ ready: true });
   if (pv) return;
   void pack(); void refresh(); follow();

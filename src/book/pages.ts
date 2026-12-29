@@ -5,10 +5,11 @@ import { dateIn } from '../lib/clock';
 import { km } from '../lib/geo';
 import type { Photo } from '../lib/photos';
 import { myFlights, trains, type Trip } from '../lib/trip';
+import { biggest, story, type Story } from '../lib/detours';
 export interface Moment { id: string; t: number; date: string; city: CityId; text?: string; feel?: string; place?: string; lat?: number; lon?: number; voice?: string; photo?: string }
-export interface Notes { nights: Record<string, { photo?: string; bite?: string; funny?: string; voice?: string }>; been: Record<string, number>; moments?: Moment[]; book?: { title?: string; v?: Record<string, number>; cap?: Record<string, string> }; landed?: Record<string, number> }
-export type Kind = 'cover' | 'title' | 'map' | 'city' | 'day' | 'photos' | 'scraps' | 'stamps' | 'numbers' | 'end' | 'blank';
-export interface Page { key: string; k: Kind; city: CityId; v: number; photos: Photo[]; date?: string; title?: string; sub?: string; quote?: string; bite?: string; moments?: Moment[]; stamps?: { i: Idea; t: number }[]; stats?: [string, string][]; caps: Record<string, string>; n: number }
+export interface Notes { nights: Record<string, { photo?: string; bite?: string; funny?: string; voice?: string; q?: string; a?: string }>; trail?: Record<string, [number, number, number][]>; been: Record<string, number>; moments?: Moment[]; book?: { title?: string; v?: Record<string, number>; cap?: Record<string, string> }; landed?: Record<string, number> }
+export type Kind = 'cover' | 'title' | 'map' | 'city' | 'day' | 'story' | 'photos' | 'scraps' | 'stamps' | 'numbers' | 'end' | 'blank';
+export interface Page { key: string; k: Kind; city: CityId; v: number; photos: Photo[]; date?: string; title?: string; sub?: string; quote?: string; bite?: string; moments?: Moment[]; stamps?: { i: Idea; t: number }[]; stats?: [string, string][]; story?: Story; caps: Record<string, string>; n: number }
 const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** Best first: ones you starred, then sharp ones, spread through the day rather than five of the same view. */
 export function choose(p: Photo[], max: number): Photo[] {
@@ -36,6 +37,7 @@ export function build(T: Trip, d: Notes, all: Photo[], t = Date.now()): Page[] {
     if (x.city !== was && x.city !== 'home' && x.city !== 'sky') { const visit = out.filter((q) => q.k === 'city' && q.city === x.city).length; add({ key: `city-${x.city}-${visit}`, k: 'city', city: x.city, title: PLACE[x.city].name, sub: visit ? 'Back again' : '' }); } was = x.city;
     const hero = p.find((q) => q.id === n?.photo) ?? choose(p, 1)[0], rest = choose(p.filter((q) => q.id !== hero?.id), 18);
     add({ key: `day-${x.date}`, k: 'day', city: x.city, date: x.date, title: x.title, sub: nice(x.date), v: nth++, photos: hero ? [hero] : [] });
+    const sy = story(T, d, all, x.date); if (sy.detour || n?.a) add({ key: `st-${x.date}`, k: 'story', city: x.city, date: x.date, sub: nice(x.date), story: sy, quote: n?.a, title: n?.q ?? sy.ask, photos: sy.detour?.photos[0] ? [choose(sy.detour.photos, 1)[0] ?? sy.detour.photos[0]] : [] });
     const g = group(rest), words = !!(n?.funny || n?.bite || m.length), at = Math.ceil(g.length / 2);
     g.forEach((q, i) => { if (words && i === at) scraps(); add({ key: `ph-${x.date}-${i}`, k: 'photos', city: x.city, date: x.date, photos: q, v: [0, 1, 0, 2, 1][sheet++ % 5] }); }); if (words && at >= g.length) scraps();
     function scraps() { for (let i = 0, j = 0; i === 0 || i < m.length; i += 4, j++) add({ key: `sc-${x.date}-${j}`, k: 'scraps', city: x.city, date: x.date, sub: nice(x.date), quote: j ? undefined : n?.funny, bite: j ? undefined : n?.bite, moments: m.slice(i, i + 4), photos: ph.filter((q) => m.slice(i, i + 4).some((z) => z.photo === q.id)) }); }
@@ -54,4 +56,6 @@ export function numbers(T: Trip, d: Notes, ph: Photo[], t = Date.now()): [string
   for (const p of ph) if (p.place) by[p.place] = (by[p.place] ?? 0) + 1; const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0], early = [...ph].filter((p) => p.hm >= '04:00').sort((a, b) => a.hm.localeCompare(b.hm))[0], late = [...ph].sort((a, b) => ((b.hm < '04:00' ? '3' : '') + b.hm).localeCompare((a.hm < '04:00' ? '3' : '') + a.hm))[0], voices = Object.values(d.nights).filter((n) => n.voice).length + (d.moments ?? []).filter((m) => m.voice).length;
   return ([[Math.round(air).toLocaleString('en-GB'), 'km in the air'], [Math.round(rail).toLocaleString('en-GB'), 'km by train'], [String(ph.length), ph.length === 1 ? 'photo kept' : 'photos kept'], [String(Object.keys(d.been).length), Object.keys(d.been).length === 1 ? 'place ticked off' : 'places ticked off'], days ? [String(days), days === 1 ? 'day with proof' : 'days with proof'] : null, top && top[1] > 2 && top[1] < ph.length ? [String(top[1]), `photos of ${top[0]}`] : null, early ? [early.hm, 'earliest photo'] : null, late && late !== early ? [late.hm, 'latest photo'] : null, d.moments?.length ? [String(d.moments.length), d.moments.length === 1 ? 'moment caught' : 'moments caught'] : null, voices ? [String(voices), voices === 1 ? 'voice saved' : 'voices saved'] : null].filter(Boolean) as [string, string][]).filter((x) => x[0] !== '0').slice(0, 8);
 }
+/** Every day's story, and the biggest departure from the plan. */
+export const topDetour = (T: Trip, d: Notes, ph: Photo[]) => biggest(T.days.map((x) => story(T, d, ph, x.date)));
 export { dateIn };

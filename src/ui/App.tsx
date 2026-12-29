@@ -8,6 +8,7 @@ import { GoFlight, GoTrain } from './Go';
 import { Around } from './Around';
 import { usePing } from './ping';
 import { Catch } from './Catch';
+import { doUndo } from './Can';
 import { Booked, StayPage } from './Booked';
 import { Book, Night, Setup } from './Book';
 import { cityAt, isTrip, nextCity, today } from '../lib/trip';
@@ -52,7 +53,7 @@ export function App() {
     {view}
     <nav className="tabs" style={{ ['--n' as string]: tab < 2 ? tab : tab + 1 }}><i aria-hidden="true" />{NAV.map(([u, n], i) => <a key={u} href={u} style={{ order: i < 2 ? i : i + 1 }} aria-current={i === tab ? 'page' : undefined}>{n}</a>)}<button className="plus" style={{ order: 2 }} onClick={() => setNew(true)} aria-label="Catch a moment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></button></nav>
     {fresh && <Catch close={() => setNew(false)} />}
-    {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark />{s.toast.u ? <a href={s.toast.u} onClick={() => set({ toast: null })}>{s.toast.text}</a> : <p>{s.toast.text}</p>}</div>}
+    {s.toast && <div className="toast" role="status" key={s.toast.id}><Mark />{s.toast.u === 'undo:swap' ? <button onClick={() => { doUndo(); set({ toast: null }); }}>{s.toast.text}</button> : s.toast.u ? <a href={s.toast.u} onClick={() => set({ toast: null })}>{s.toast.text}</a> : <p>{s.toast.text}</p>}</div>}
     <label className="sr" aria-hidden="true"><input id="tick" type="checkbox" tabIndex={-1} {...{ switch: '' }} readOnly /></label>
   </div>;
 }

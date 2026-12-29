@@ -10,6 +10,7 @@ import { ago, dateIn, dur, minsIn, niceDate, timeIn } from '../lib/clock';
 import { km } from '../lib/geo';
 import { sun } from '../lib/sun';
 import { First, Nearby } from './Around';
+import { CanWe } from './Can';
 import { Remember } from './Remember';
 import { Wander } from './Ele';
 
@@ -50,6 +51,7 @@ export function Now() {
         <div className="what"><Icon k={kindIcon(nx)} /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
       {gap && (before || Date.parse(gap.date) - t < 3 * 86400000) && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
       {before && <a className="slab" href="#/setup"><b>Get the phone ready</b><span>Live flights, reminders, and a rehearsal of any day.</span></a>}
+      <CanWe />
       <Nearby />
       {there && <Remember />}
       {bed && <section className="tonight"><h2>{out && out.id !== bed.id ? 'New bed tonight' : 'Tonight'}</h2>{out && out.id !== bed.id && <p className="lead">Out of {out.title}{out.checkOut ? ` by ${out.checkOut}` : ''}. {bed.checkIn ? `Next one opens at ${bed.checkIn}.` : ''}</p>}

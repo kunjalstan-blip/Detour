@@ -1,5 +1,6 @@
 // Runs on GitHub Actions. Asks FlightAware about your flights (VariFlight as well, if it has a key), then leaves an encrypted answer on the `live` branch.
 // Nothing about the trip is ever printed: this log is public.
+import { forecast } from './wx';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { Aero, every } from './aero';
@@ -75,6 +76,8 @@ async function main() {
       calls += V.calls - n0;
       if (good) { const few = c.f.filter((w) => now < w.arr && w.alert).slice(0, 3); let k = 0; for (const w of few) if (await lookV(w)) k++; s.test = [k, few.length, 'VariFlight']; console.log(`Asked again: VariFlight knows ${k} of ${few.length} flights.`); }
     }
+    // The weather, a few times a day, from four days before the first flight. Missing it is never a problem.
+    if (now - (s.wx?.at ?? 0) > 5 * 3600000 && c.f.some((w) => now > w.arr - 5 * 86400000) && c.f.some((w) => now < w.arr)) try { s.wx = await forecast(now, fetch, env('WX_BASE')); dirty = true; console.log('Weather: fetched'); } catch { console.log('Weather: not this time'); }
     const msgs = decide(c, s, now);
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
     for (const m of msgs) { const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200); }
