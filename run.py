@@ -5,7 +5,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',8791),functools.partial(H,directory=SITE)); threading.Thread(target=srv.serve_forever,daemon=True).start()
 U='http://localhost:8791/'; os.makedirs('out',exist_ok=True)
-S=['load','screens','deck','catches','photos','clip','reader','pdf','film','maps','mapsoff','mapvideo','backup','near','sky','train','remind','live']
+S=['load','screens','deck','catches','photos','clip','reader','pdf','film','maps','mapsoff','mapvideo','backup','sky','near','train','remind','live']
 bad=[]
 def say(r): print(('ok   ' if r['ok'] else 'FAIL ')+json.dumps(r,ensure_ascii=False)[:900],flush=True); r['ok'] or bad.append(r['n'])
 if MODE=='ios':
@@ -13,7 +13,7 @@ if MODE=='ios':
     from selenium.webdriver.safari.options import Options
     o=Options(); 
     for k,v in {'platformName':'iOS','safari:useSimulator':True,'safari:deviceType':'iPhone'}.items(): o.set_capability(k,v)
-    d=webdriver.Safari(options=o); d.set_script_timeout(500); print(d.capabilities.get('browserVersion'),d.capabilities.get('safari:deviceName'),d.capabilities.get('platformVersion'),d.execute_script('return navigator.userAgent')); d.get(U); time.sleep(3)
+    import subprocess; subprocess.Popen(['safaridriver','-p','4455']); time.sleep(4); from selenium.webdriver.remote.client_config import ClientConfig; d=webdriver.Remote('http://localhost:4455',options=o,client_config=ClientConfig('http://localhost:4455',timeout=560)); d.set_script_timeout(500); print(d.capabilities.get('browserVersion'),d.capabilities.get('safari:deviceName'),d.capabilities.get('platformVersion'),d.execute_script('return navigator.userAgent')); d.get(U); time.sleep(3)
     js=lambda n: d.execute_async_script('const cb=arguments[1];window.R(arguments[0]).then(cb,e=>cb({n:arguments[0],ok:false,v:String(e)}))',n); shot=lambda n: d.save_screenshot(f'out/{MODE}-{n}.png'); again=lambda: (d.get(U),time.sleep(4))
 else:
     from playwright.sync_api import sync_playwright
