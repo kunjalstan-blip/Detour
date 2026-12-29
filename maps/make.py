@@ -8,6 +8,7 @@ from PIL import Image
 AREAS = {
   'base': (98.6, 21.2, 105.0, 31.4, 260, 900, 3), 'dali': (99.97, 25.54, 100.39, 25.96, 11.5, 60, 3), 'kunming': (102.56, 24.70, 103.42, 25.20, 22, 90, 3), 'kmcity': (102.60, 24.84, 102.92, 25.12, 10, 60, 3),
   'banna': (100.53, 21.80, 101.30, 22.16, 19.5, 80, 3), 'chengdu': (103.90, 30.28, 104.50, 30.78, 15, 90, 5), 'sydney': (151.00, -34.02, 151.34, -33.74, 10, 60, 3),
+  'dali2': (99.35, 24.95, 101.05, 26.55, 60, 200, 3), 'kunming2': (101.90, 24.20, 103.60, 25.80, 60, 200, 3), 'banna2': (100.00, 21.25, 101.75, 22.85, 60, 200, 3), 'chengdu2': (103.20, 29.90, 104.95, 31.35, 60, 200, 4), 'sydney2': (150.35, -34.55, 151.75, -33.20, 50, 200, 3), 'brisbane': (152.60, -28.10, 153.60, -27.00, 32, 140, 3),
 }
 ENV = {**os.environ, 'AWS_NO_SIGN_REQUEST': 'YES', 'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR', 'CPL_VSIL_CURL_ALLOWED_EXTENSIONS': '.tif', 'GDAL_HTTP_MAX_RETRY': '6', 'GDAL_HTTP_RETRY_DELAY': '3', 'GDAL_CACHEMAX': '1500', 'VSI_CACHE': 'TRUE'}
 def run(*a):
@@ -111,6 +112,6 @@ def heights(name, w, s, e, n, res):
 os.makedirs('out', exist_ok=True); info = {}
 for name in (sys.argv[1:] or AREAS):
     w, s, e, n, res, hres, years = AREAS[name]
-    try: Hh = heights(name, w, s, e, n, hres); P = stacked(name, w, s, e, n, res, years, 7 if name == 'base' else 9) if name in ('base', 'chengdu') else picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
+    try: Hh = heights(name, w, s, e, n, hres); P = stacked(name, w, s, e, n, res, years, 7 if name == 'base' else 9) if name in ('base', 'chengdu') or name.endswith('2') else picture(name, w, s, e, n, res, years); info[name] = {'box': [w, s, e, n], 'px': P, 'h': Hh[:2], 'range': Hh[2:]}
     except Exception as x: print('FAILED', name, repr(x), flush=True)
 json.dump(info, open('out/maps.json', 'w')); print(json.dumps(info))
