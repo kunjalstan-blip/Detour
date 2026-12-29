@@ -6,7 +6,7 @@ import { fetchAll, ready } from '../map/pack';
 import { start } from '../lib/trip';
 import { ago, isRehearsing } from '../lib/clock';
 /** Go to a screen and stop at one part of it. */
-export function goAt(u: string, sel: string) { if (location.hash !== u) goTo(u); let n = 0; const f = () => { const e = document.querySelector(sel); if (e) { const y = e.getBoundingClientRect().top + scrollY - 70; scrollTo({ top: y, behavior: 'smooth' }); } else if (n++ < 20) setTimeout(f, 120); }; setTimeout(f, 480); }
+export function goAt(u: string, ...sel: string[]) { if (location.hash !== u) goTo(u); let n = 0; const f = () => { const e = (n < 10 ? sel.slice(0, 1) : sel).map((x) => document.querySelector(x)).find(Boolean); if (e) { const y = e.getBoundingClientRect().top + scrollY - 70; scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); e.classList.remove('found'); void (e as HTMLElement).offsetWidth; e.classList.add('found'); } else if (n++ < 24) setTimeout(f, 120); }; setTimeout(f, 480); }
 const DAY = 86400000;
 export interface Check { id: string; name: string; ok: boolean; say: string; does?: string; act?: () => void }
 /** Everything worth setting up once, and whether it's done. */
@@ -33,9 +33,4 @@ export function Checks() {
 }
 /** On the first screen, until there's nothing left. */
 export function Left() { const { left, list, known } = useChecks(); if (__PV__ || !known || !left || isRehearsing()) return null; const n = list.filter((x) => !x.ok).map((x) => x.name.replace(/^On your /, '').toLowerCase()); return <a className="slab" href="#/setup"><b>{left} thing{left > 1 ? 's' : ''} to set up</b><span>{n.slice(0, 3).join(', ').replace(/^./, (c) => c.toUpperCase())}{n.length > 3 ? ' and more' : ''}.</span></a>; }
-const PLACES: [string, string, string, string][] = [
-  ['Fly over the plan', 'Booked, near the bottom', '#/booked', '.went'], ['The map of each day', 'Book, Where you went', '#/book', '.went'], ['Voice notes and moments', 'Book', '#/book', '.caught, .drop'], ['Videos you’ve made', 'Book', '#/book', '.vids, .duo'],
-  ['Places near you', 'Now, or here', '#/around', '.aroundp'], ['Show a driver the address', 'Any hotel or place', '#/booked', '.row.stay'], ['If a flight runs late', 'Booked', '#/booked', '.joins'], ['Tonight’s question', 'Now, after 20:30', '#/night', '.night'],
-];
-export function Finder() { return <section className="finder"><h2>Where things are</h2><ul>{PLACES.map(([n, w, u, sel]) => <li key={n}><button onClick={() => goAt(u, sel)}><b>{n}</b><span>{w}</span></button></li>)}</ul><p className="note">The orange + catches a photo, a voice note or a few words, from any screen.</p></section>; }
-export const did = (k: 'cal' | 'backup', t: number) => write((x) => { x.ready[k] = t; });
+export const did = (k: 'cal' | 'backup' | 'menu', t: number) => write((x) => { x.ready[k] = t; });

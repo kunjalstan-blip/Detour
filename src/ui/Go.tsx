@@ -4,7 +4,8 @@ import { nextLook, type Want } from '../../live/vari';
 import { every } from '../../live/aero';
 import { useEffect, useMemo, useState } from 'react';
 import { geoAzimuthalEqualArea, geoPath, geoGraticule10 } from 'd3-geo';
-import { Back, Copy, Fit, Icon, Mark, Pic, lift, travel, useGps, useNow } from './bits';
+import { Pal } from './Pal';
+import { Back, Copy, Fit, Icon, Pic, lift, travel, useGps, useNow } from './bits';
 import { Files } from './Booked';
 import { Outside, Sky } from './Sky';
 import { goTo, moveFlight, react, setTrip, useStore, write } from './store';
@@ -86,7 +87,7 @@ export function GoFlight({ f }: { f: Flight }) {
       <div className="acts"><a className="pill" href={`https://www.flightaware.com/live/flight/${f.icao}`} target="_blank" rel="noreferrer">See it on FlightAware</a>{f.dep && <button className="pill" onClick={() => setEdit(!edit)}>It’s changed</button>}</div>
       {edit && <Moved f={f} l={l} done={() => setEdit(false)} />}
       {!f.whose && w.phase !== 'landed' && !flying && !!dep && dep - t < 30 * 3600000 && <Ready f={f} l={l} />}
-      {!f.whose && (flying || w.phase === 'waiting') && ahead.length > 0 && <section className="cabin"><p className="chat"><Mark /><span>{line}</span></p><h2>Waiting in {PLACE[ahead[0].city].name}</h2><div className="rail">{ahead.map((i) => <button key={i.id} onClick={(e) => { lift(i.id, e.currentTarget); goTo(`#/idea/${i.id}`); }}><Pic k={i.pic} zh={i.zh} /><b>{i.name}</b></button>)}</div></section>}
+      {!f.whose && (flying || w.phase === 'waiting') && ahead.length > 0 && <section className="cabin"><p className="chat"><Pal w={54} half wear="sky" /><span>{line}</span></p><h2>Waiting in {PLACE[ahead[0].city].name}</h2><div className="rail">{ahead.map((i) => <button key={i.id} onClick={(e) => { lift(i.id, e.currentTarget); goTo(`#/idea/${i.id}`); }}><Pic k={i.pic} zh={i.zh} /><b>{i.name}</b></button>)}</div></section>}
       {f.ref && <Copy l="Booking" v={f.ref} />}{f.seat && <Copy l="Seat" v={f.seat} />}{f.note && <p className="note">{f.note}</p>}
       <div className="acts"><Files id={f.id} /></div>
     </div>
@@ -101,7 +102,7 @@ export function GoTrain({ r }: { r: Train }) {
   return <main className="go train"><div className="railtop"><Pic k={r.id === 't1' ? 'canola' : 'tea'} /><Back to={travel.from || '#/booked'} /><p className="no">{r.title}</p>
     <div className="big-status"><Fit max={92}>{String(!on ? (r.dep ? timeIn(Date.parse(r.dep), 'Asia/Shanghai') : 'Not booked yet') : !fix ? (gps.state === 'denied' ? 'Location is off' : 'Finding you') : age < 60000 ? `${Math.round(fix.kmh ?? 0)} km/h` : `Last seen ${ago(age)}`)}</Fit>{on && fix && <span className="src GPS">GPS</span>}</div></div>
     <div className="sheet">
-      <div className="track"><i className="rail-line" />{stops.map((s) => <div key={s.n} className={`stop ${onRoute && p!.f >= s.f ? 'past' : ''}`} style={{ top: `${s.f * 100}%` }}><b>{s.n}</b></div>)}{onRoute && <div className={`loco ${age > 60000 ? 'stale' : ''}`} style={{ top: `${p!.f * 100}%` }}><Mark /></div>}</div>
+      <div className="track"><i className="rail-line" />{stops.map((s) => <div key={s.n} className={`stop ${onRoute && p!.f >= s.f ? 'past' : ''}`} style={{ top: `${s.f * 100}%` }}><b>{s.n}</b></div>)}{onRoute && <div className={`loco ${age > 60000 ? 'stale' : ''}`} style={{ top: `${p!.f * 100}%` }}><Pal w={54} half wear="sky" /></div>}</div>
       <button className="pill wide solid" onClick={() => setOn(!on)}>{on ? 'Stop following the train' : 'We’re on the train'}</button>
       <p className="how">{on && __PV__ && !fix ? 'This preview can’t read your location. The real app can.' : on && gps.state === 'denied' ? 'Allow location for this app in iPhone Settings, Privacy, Location Services.' : on && fix ? (onRoute ? `Your phone’s real position${next ? `. Next: ${next.n}, about ${Math.round(km([fix.lat, fix.lon], line[r.line.findIndex((x) => x[0] === next.n)]))} km in a straight line` : ''}.` : 'You’re not near this line right now, so I’m not guessing.') : 'Uses your phone’s GPS while this screen is open. Never estimated. The line is drawn by hand.'}</p>
       <p className="warn">Live train delays aren’t available: there’s no working public source for this line. <a href="https://www.12306.cn/en/index.html" target="_blank" rel="noreferrer">Check on 12306</a></p>

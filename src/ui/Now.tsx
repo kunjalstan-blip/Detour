@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Deck, Driver, Fit, Icon, Mark, Pic, Wipe, calm, lift, useNow } from './bits';
+import { Deck, Driver, Fit, Icon, Pic, Wipe, calm, lift, useNow } from './bits';
 import { goTo, react, useStore, write } from './store';
 import { IDLE, PLACE, pick, type CityId } from '../content/lines';
 import { IDEAS, idea, type Idea, type Mood } from '../content/ideas';
@@ -14,7 +14,8 @@ import { CanWe } from './Can';
 import { Left } from './Checks';
 import { Safe } from './Safe';
 import { Remember } from './Remember';
-import { Wander } from './Ele';
+import { Buddy, Doors } from './Buddy';
+import { Art } from './Stickers';
 
 export const kindIcon = (i: Item) => (i.kind === 'flight' ? 'plane' : i.kind === 'train' ? 'train' : 'bed');
 export const isNight = (c: CityId, t: number, tz: string) => { const s = sun(dateIn(t, tz), PLACE[c].lat, PLACE[c].lon); return t > s.set + 900000 || t < s.rise - 900000; };
@@ -33,24 +34,24 @@ function Slides({ list }: { list: string[] }) {
 export const mood = (m: number): Mood[] => (m < 660 ? ['Outside', 'Slow', 'Eat', 'After dark'] : m < 840 ? ['Eat', 'Slow', 'Outside', 'After dark'] : m < 1080 ? ['Outside', 'Slow', 'Eat', 'After dark'] : ['After dark', 'Eat', 'Slow', 'Outside']);
 
 export function Now() {
-  const { trip, d, live } = useStore(), T = trip!, t = useNow(15000), hero = useRef<HTMLElement>(null), [say, setSay] = useState(''), [flap, setF] = useState(0), [drv, setD] = useState(false);
+  const { trip, d, live } = useStore(), T = trip!, t = useNow(15000), hero = useRef<HTMLElement>(null), [drv, setD] = useState(false);
   const day = today(T, t), city = cityAt(T, t), p = PLACE[city], first = start(T.items[0]), before = t < first, tz = day?.tz ?? (before ? T.days[0].tz : undefined) ?? T.tz, night = isNight(city, t, tz), m = minsIn(t, tz), date = dateIn(t, tz);
   const nx = upcoming(T, t)[0], l = nx?.kind === 'flight' ? live[keyOf(nx)] : undefined, at = nx ? (nx.kind === 'flight' ? depTime(nx, l) ?? arrTime(nx, l) : start(nx)) : 0, bed = tonight(T, t), out = leaving(T, t), then = nextCity(T, t), gap = unbooked(T, t), s = sun(date, p.lat, p.lon), there = city !== 'home' && city !== 'sky';
   useEffect(() => { let r = 0; const f = () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => hero.current?.style.setProperty('--y', String(Math.min(1, scrollY / innerHeight)))); }; addEventListener('scroll', f, { passive: true }); return () => { removeEventListener('scroll', f); cancelAnimationFrame(r); }; }, []);
-  useEffect(() => { if (!say) return; const i = setTimeout(() => setSay(''), 5200); return () => clearTimeout(i); }, [say]);
+  const say = useMemo(() => (d.ready.menu ? pick(IDLE[city]) : 'Tap me. I know where everything is.'), [city, !!d.ready.menu]);
   const days = Math.round((Date.parse(dateIn(first, tz)) - Date.parse(date)) / 86400000), title = before ? (days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`) : p.name;
   const light = s.rise > t ? `Sun’s up at ${timeIn(s.rise, tz)}` : s.set > t ? (s.set - t < 5 * 3600000 ? `Sunset ${timeIn(s.set, tz)}, ${s.set - t < 5400000 ? dur(s.set - t) : `${Math.round((s.set - t) / 3600000)} hours`} left` : `Sunset ${timeIn(s.set, tz)}`) : `Dark since ${timeIn(s.set, tz)}`;
   return <main className="now">
     <header className="hero" ref={hero}><Slides list={night ? p.night : p.day} /><Opening city={city} key={city} />
-      <div className="top"><button className="poke" onClick={() => { setF(flap + 1); let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); }} aria-label="Ask Detour"><Mark flap={flap} cls={flap ? 'flap' : ''} /></button>{say ? <p className="says" key={say}>{say}</p> : <p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p>}<a className="gear" href="#/setup" aria-label="Setup"><Icon k="gear" /></a></div>
-      <Wander wear={there ? city : undefined} say={() => { let n = say; while (n === say) n = pick(IDLE[city]); setSay(n); setF(flap + 1); }} />
-      <div className="title"><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? (days > 1 ? 'until the first flight' : 'You’re off') : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
+      <div className="top"><p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p><a className="gear" href="#/setup" aria-label="Setup"><Icon k="gear" /></a></div>
+      <div className={`title t${p.hz.length}`}><Buddy w={138}>{say}</Buddy><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? (days > 1 ? 'until the first flight' : 'You’re off') : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
     </header>
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
       <Safe quiet><First /></Safe>
-      {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Icon k={kindIcon(nx)} /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
-        <div className="what"><Icon k={kindIcon(nx)} /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
+      {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
+        <div className="what"><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
+      <Doors />
       {gap && (before || Date.parse(gap.date) - t < 3 * 86400000) && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
       {before && <Safe quiet><Left /></Safe>}
       <Safe quiet><CanWe /></Safe>

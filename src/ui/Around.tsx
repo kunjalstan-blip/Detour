@@ -1,3 +1,4 @@
+import { Buddy } from './Buddy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Head, Icon, Pic, calm, lift, travel, useNow } from './bits';
 import { goTo, locateMe, react, useStore, write } from './store';
@@ -43,7 +44,7 @@ export function Around() {
   // The dial turns with the phone, once you allow it.
   const compass = async () => { type O = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }; try { const q = (DeviceOrientationEvent as O).requestPermission; if (q && (await q.call(DeviceOrientationEvent)) !== 'granted') return; setTurn(0); } catch { /* no compass */ } };
   useEffect(() => { if (turn === null) return; const f = (e: DeviceOrientationEvent & { webkitCompassHeading?: number }) => { const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : undefined); if (h != null) setTurn(h); }; addEventListener('deviceorientation', f); return () => removeEventListener('deviceorientation', f); }, [turn === null]);
-  return <main className="page aroundp"><Head t="Around you" back={travel.from || '#/'} />
+  return <main className="page aroundp"><Head t="Around you" back={travel.from || '#/'} /><Buddy hold="compass" w={100}>{!on ? 'Let me see where we are and I’ll sniff out what’s close.' : 'I keep sniffing while you walk.'}</Buddy>
     {!on ? <div className="ask"><p className="lead">Detour can suggest places as you wander, and follow you on planes and trains. Your position stays on this phone.</p><button className="pill wide solid" onClick={() => locateMe(true)}>Use my location</button></div>
       : gps === 'denied' ? <p className="lead">Location is off for this app. On your iPhone: Settings, Privacy, Location Services, Safari Websites, While Using. Then come back.</p>
       : !A.at ? <p className="lead">Finding you. This is quicker outside.</p>

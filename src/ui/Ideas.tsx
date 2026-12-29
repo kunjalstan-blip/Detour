@@ -1,6 +1,7 @@
 import { ideaIn } from '../lib/maps';
-import { useMemo, useState } from 'react';
-import { Back, Deck, Driver, Fit, Icon, Pic, Wipe, carry, lift, travel, useNow } from './bits';
+import { useEffect, useMemo, useState } from 'react';
+import { Buddy } from './Buddy';
+import { calm, Back, Deck, Driver, Fit, Icon, Pic, Wipe, carry, lift, travel, useNow } from './bits';
 import { goTo, react, useStore, write } from './store';
 import { PLACE, type CityId } from '../content/lines';
 import { IDEAS, MOODS, type Idea, type Mood } from '../content/ideas';
@@ -9,14 +10,17 @@ import { CanIt } from './Can';
 import { away, mood } from './Now';
 import { niceDate, dateIn, minsIn } from '../lib/clock';
 
+const picked = () => { const p = !!sessionStorage.getItem('pick'); sessionStorage.removeItem('pick'); return p; };
 const CITIES: CityId[] = ['kunming', 'dali', 'banna', 'chengdu'];
 export function Ideas({ city }: { city: CityId }) {
-  const { trip, d } = useStore(), T = trip!, t = useNow(60000), [m, setM] = useState<Mood | 'Kept' | 'Pick for me' | ''>(''), p = PLACE[city], all = IDEAS.filter((i) => i.city === city), list = all.filter((i) => !m || m === 'Pick for me' || (m === 'Kept' ? d.want[i.id] || d.been[i.id] : i.mood === m)), kept = all.some((i) => d.want[i.id] || d.been[i.id]);
+  const { trip, d } = useStore(), T = trip!, t = useNow(60000), [m, setM] = useState<Mood | 'Kept' | 'Pick for me' | ''>(() => (picked() ? 'Pick for me' : '')), p = PLACE[city], all = IDEAS.filter((i) => i.city === city), list = all.filter((i) => !m || m === 'Pick for me' || (m === 'Kept' ? d.want[i.id] || d.been[i.id] : i.mood === m)), kept = all.some((i) => d.want[i.id] || d.been[i.id]);
+  useEffect(() => { const f = () => { if (picked()) setM('Pick for me'); }; f(); addEventListener('pick', f); return () => removeEventListener('pick', f); }, []);
+  useEffect(() => { if (m !== 'Pick for me') return; const i = setTimeout(() => { const c = document.querySelector('.ideas .chips'); if (c) scrollTo({ top: c.getBoundingClientRect().top + scrollY - 20, behavior: calm() ? 'auto' : 'smooth' }); }, 420); return () => clearTimeout(i); }, [m]);
   const day = (id: string) => { const x = Object.entries(T.loose ?? {}).find(([k, v]) => v.includes(id) && k >= dateIn(t, T.tz)); return x ? niceDate(x[0]).split(',')[0].split(' ')[0] : ''; };
   const order = mood(minsIn(t, T.tz)), deck = useMemo(() => all.filter((i) => !d.been[i.id] && !d.want[i.id]).sort((a, b) => order.indexOf(a.mood) - order.indexOf(b.mood)), [city]);
   return <main className="ideas">
     <nav className="cities" aria-label="Places">{CITIES.map((c) => <a key={c} href={`#/ideas/${c}`} aria-current={c === city ? 'true' : undefined} ><span lang="zh" aria-hidden="true">{PLACE[c].hz}</span><b>{c === 'banna' ? 'Banna' : PLACE[c].name}</b></a>)}</nav>
-    <header key={city}><div className={`window n${p.hz.length}`} lang="zh" aria-hidden="true" style={{ backgroundImage: `url(${pic(p.day[0])})` }}>{p.hz}</div><Fit max={96}>{p.name}</Fit><p className="lead">In no order. Skip all of it if the noodles are good.</p></header>
+    <header key={city}><div className={`window n${p.hz.length}`} lang="zh" aria-hidden="true" style={{ backgroundImage: `url(${pic(p.day[0])})` }}>{p.hz}</div><Fit max={96}>{p.name}</Fit></header><Buddy>In no order. Skip all of it if the noodles are good.</Buddy>
     <div className="chips" role="group" aria-label="Filter">{(['Pick for me', ...MOODS.filter((x) => all.some((i) => i.mood === x)), ...(kept ? ['Kept'] : [])] as (Mood | 'Kept' | 'Pick for me')[]).map((x) => <button key={x} aria-pressed={m === x} onClick={() => setM(m === x ? '' : x)}>{x}</button>)}</div>
     {m === 'Pick for me' ? <><p className="lead">Right to keep, left for not now.</p><Deck items={deck} tag={(i) => away(T, i, t) || i.mood} onKeep={(i) => { write((x) => { x.want[i.id] = t; }); react('want'); }} open={(i, el) => { lift(i.id, el); goTo(`#/idea/${i.id}`); }} /></> : <div className="wall" key={m}>{list.map((i) => <a key={i.id} href={`#/idea/${i.id}`} className={d.been[i.id] ? 'been' : ''} onClick={(e) => lift(i.id, e.currentTarget)}><Wipe><Pic k={i.pic} zh={i.zh} style={carry(i.id)} />{d.want[i.id] && !d.been[i.id] ? <i className="mk"><Icon k="heart" solid /></i> : d.been[i.id] ? <i className="mk"><Icon k="check" /></i> : null}</Wipe><b>{i.name}</b><span>{i.hook}</span><small>{[away(T, i, t), day(i.id) && `loosely ${day(i.id)}`].filter(Boolean).join(', ')}</small></a>)}</div>}
   </main>;
