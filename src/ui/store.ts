@@ -11,7 +11,7 @@ import { LIVE, REACT, pick } from '../content/lines';
 import { learn, type Learnt } from '../lib/detours';
 import { dateIn } from '../lib/clock';
 import { km } from '../lib/geo';
-import type { Photo } from '../lib/photos';
+import { clearPractice, type Photo } from '../lib/photos';
 import type { Moment, Notes } from '../book/pages';
 
 export interface Night { /** The evening's one question, and the answer. */ q?: string; a?: string; photo?: string; bite?: string; funny?: string; voice?: string; at: number }
@@ -35,7 +35,7 @@ const subs = new Set<() => void>();
 export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
 export const state = () => s;
 /** Leave a rehearsal: go back to exactly what was saved. */
-export async function wake() { jumpTo(null); if (new URLSearchParams(location.search).has('at')) { location.replace(location.pathname); return; } const d = await db.get<Diary>('kv', 'diary').catch(() => undefined); set({ d: { ...empty(), ...d } }); goTo('#/'); }
+export async function wake() { jumpTo(null); if (new URLSearchParams(location.search).has('at')) { location.replace(location.pathname); return; } const [d, t] = await Promise.all([db.get<Diary>('kv', 'diary'), db.get<Trip>('kv', 'trip')]).catch(() => [undefined, undefined] as const); set({ d: { ...empty(), ...d }, ...(isTrip(t) ? { trip: t } : {}) }); goTo('#/'); }
 /** Move between screens. */
 export const goTo = (u: string) => { if (import.meta.env.VITE_PREVIEW) dispatchEvent(new CustomEvent('goto', { detail: u })); else location.hash = u; };
 export const useStore = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => s);
@@ -101,7 +101,7 @@ export async function boot(pv?: Preview | null) {
   if (pv) { set({ wx: pv.wx ? { at: Date.parse(pv.at), c: pv.wx } : undefined }); jumpTo(pv.at); for (const [k, v] of pv.took) s.d.took[k] = Date.parse(v); }
   ownPics(s.trip?.pics); set({ ready: true });
   if (pv) return;
-  void pack(); void refresh(); follow();
+  void pack(); void refresh(); follow(); if (s.trip && Date.now() > Date.parse(`${s.trip.photos.from}T00:00:00+08:00`)) void clearPractice().catch(() => {});
   const look = () => { if (document.visibilityState === 'visible') void reread().then(refresh); };
   document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 4 * 60000);
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) goTo(e.data.go); void reread(); });

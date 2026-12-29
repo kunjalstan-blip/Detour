@@ -14,7 +14,7 @@ import { PLACE } from '../content/lines';
 import { isTrip, today } from '../lib/trip';
 import { ago, dateIn, isRehearsing, jumpTo, niceDate, now, timeIn } from '../lib/clock';
 import { story } from '../lib/detours';
-import { importPhotos, type Photo } from '../lib/photos';
+import { clearPractice, importPhotos, type Photo } from '../lib/photos';
 import * as db from '../lib/db';
 
 export function usePhotos() { const { trip } = useStore(), [p, s] = useState<Photo[]>([]), load = () => allPhotos(trip!).then(s).catch(() => {}); useEffect(() => { void load(); }, []); return [p, load] as const; }
@@ -101,6 +101,13 @@ function LiveSetup() {
     {msg && <p className="note" role="status">{msg}</p>}</section>;
 }
 
+/** Any photos will do: they borrow a day by the lake, so every map, page and film can be tried on this phone. */
+function Practice() {
+  const { trip } = useStore(), [ph, load] = usePhotos(), n = ph.filter((p) => p.practice).length, [prog, setP] = useState(''), [msg, setM] = useState('');
+  const add = async (l: FileList | null) => { const f = [...(l ?? [])].slice(0, 24); if (!f.length) return; setM(''); const r = await importPhotos(f, trip!, (k) => setP(`Adding ${Math.min(k + 1, f.length)} of ${f.length}`), true); setP(''); await load(); setM(r.added.length ? '' : `That didn’t work: ${r.skipped[0]?.why ?? 'nothing was picked'}.`); if (r.added.length) buzz(); };
+  if (Date.now() > Date.parse(`${trip!.photos.from}T00:00:00+08:00`)) return null;
+  return <section><h2>Practice day</h2><p>{n ? `${n} of your photos are pretending to be Thursday 7 January in Dali. They clear themselves before the trip starts.` : 'Pick 6 to 12 photos and a video or two from anywhere. They’ll pretend to be a day in Dali, so you can try the map, the book and the film.'}</p><div className="acts">{n > 0 && <><a className="pill solid" href="#/book">See the day</a><button className="pill" onClick={() => { jumpTo('2027-01-07T21:30:00+08:00'); set({}); goTo('#/night'); }}>Tonight’s question</button></>}<label className={`pill ${n ? '' : 'solid'}`}>{prog || (n ? 'Add more' : 'Pick some photos')}<input type="file" accept="image/*,video/*" multiple disabled={!!prog} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} /></label>{n > 0 && <button className="pill" onClick={() => { void clearPractice().then(load); }}>Clear them</button>}</div>{msg && <p className="note" role="status">{msg}</p>}</section>;
+}
 export function Setup() {
   const { trip, live, safe, d: { loc, trail } } = useStore(), [msg, setM] = useState(''), home = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone, d0 = trip!.days[0].date, d1 = trip!.days.at(-1)!.date, mid = trip!.days[Math.floor(trip!.days.length / 2)].date, [at, setAt] = useState(`${mid}T17:30`), [r, setR] = useState<ReturnType<typeof reminders>>();
   useEffect(() => { const x = reminders(); setR(x); if (!__PV__) void caches?.open('reminders').then((c) => c.put('./reminders.ics', new Response(x.text, { headers: { 'content-type': 'text/calendar; charset=utf-8' } }))).catch(() => {}); }, [trip, live]);
@@ -113,6 +120,7 @@ export function Setup() {
     <section><h2>Trip file</h2><p>{trip?.title}. {trip?.items.length} bookings.</p><label className="pill">Load a new one<input type="file" accept=".json,application/json" onChange={(e) => void file(e.target.files?.[0])} /></label></section>
     <section><h2>What leaves this phone</h2><p>Photos, notes, hotels and bookings never do. If you turn on live flights, your flight numbers, dates and sleeping hours go into your own GitHub repository as a secret. The flight service is asked about flight numbers and dates only, and the forecast is asked about four towns. The path you walk with the app open is kept here for your day maps. The app can contact GitHub and nothing else.</p></section>
     <section><h2>Your location</h2><p>{loc ? 'On. Detour follows you while it’s open: on planes and trains, and for what’s nearby. iPhones don’t let web apps do this once they’re closed.' : 'Turn it on for live position on planes and trains, and suggestions as you wander. It works in flight mode, best by a window.'} Your position stays on this phone.</p><div className="acts"><button className="pill" aria-pressed={!!loc} onClick={() => locateMe(!loc)}>{loc ? 'Turn it off' : 'Use my location'}</button>{Object.keys(trail ?? {}).length > 0 && <button className="pill" onClick={() => { write((x) => { x.trail = {}; }); }}>Forget where I’ve walked</button>}{loc && <a className="pill" href="#/around">Around you</a>}</div></section>
+    {!__PV__ && <Practice />}
     <section><h2>Rehearse</h2><p>Jump to any moment and see the app as it will be then. Nothing is saved.</p><label>China time<input id="jump" type="datetime-local" value={at} min={`${d0}T00:00`} max={`${d1}T23:59`} onChange={(e) => setAt(e.target.value)} /></label><div className="acts"><button className="pill solid" onClick={() => { jumpTo(`${at}:00+08:00`); set({}); goTo('#/'); }}>Go there</button>{isRehearsing() && <button className="pill" onClick={() => void wake()}>Back to now</button>}</div></section>
     <section><h2>Photos</h2><p>The place photos are by people who shared them freely.</p><a className="pill" href="#/credits">Who took them</a></section>
     {!safe && <p className="warn">This browser isn’t letting the app save. Nothing you do here will be kept.</p>}{msg && <p className="lead" role="status">{msg}</p>}</main>;
