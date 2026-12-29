@@ -37,4 +37,6 @@
     async saved() { await go('#/book', 1200); ok(/Goat cheese/.test(tx()) && $('.daysr button'), 'still here after opening again'); return tx().slice(0, 100); },
   };
   window.R = async (n) => { errs.length = 0; const t = performance.now(); try { const v = await T[n](); return { n, ok: !errs.length, s: Math.round((performance.now() - t) / 1000), v, errs: errs.slice(0, 4) }; } catch (e) { return { n, ok: false, s: Math.round((performance.now() - t) / 1000), v: String(e.message ?? e).slice(0, 500), errs: errs.slice(0, 4) }; } };
+  // On its own, step after step, telling the machine outside how it went.
+  if (/auto/.test(location.search) || sessionStorage.auto) { sessionStorage.auto = '1'; addEventListener('load', async () => { const tell = (r) => fetch('./log', { method: 'POST', body: JSON.stringify(r) }).then((x) => x.text()).catch(() => ''); await wait(2500); await tell({ n: 'agent', ok: true, v: navigator.userAgent + ` ${innerWidth}x${innerHeight}` }); for (;;) { const n = await tell({ next: 1 }); if (!n || n === 'end') break; if (n === 'reload') { location.reload(); return; } const r = await Promise.race([R(n), wait(260000).then(() => ({ n, ok: false, v: 'stuck ' + seen() }))]); await tell(r); } }); }
 })();
