@@ -23,7 +23,7 @@ if MODE=='ios':
     js=lambda n: d.execute_async_script('const cb=arguments[1];window.R(arguments[0]).then(cb,e=>cb({n:arguments[0],ok:false,v:String(e)}))',n); shot=lambda n: d.save_screenshot(f'out/{MODE}-{n}.png'); again=lambda: (d.get(U),time.sleep(4))
 else:
     from playwright.sync_api import sync_playwright
-    p=sync_playwright().start(); dev=p.devices['iPhone 15']; dev.pop('default_browser_type',None); b=getattr(p,MODE).launch(**({'executable_path':'/usr/bin/google-chrome','args':['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']} if MODE=='chromium' and os.path.exists('/usr/bin/google-chrome') else {})); c=b.new_context(**dev,timezone_id='Australia/Brisbane'); d=c.new_page(); print(b.version); d.goto(U); d.wait_for_timeout(2500)
+    p=sync_playwright().start(); dev=p.devices['iPhone 15']; dev.pop('default_browser_type',None); b=None; L=dict(**({'executable_path':'/usr/bin/google-chrome','args':['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']} if MODE=='chromium' and os.path.exists('/usr/bin/google-chrome') else {})); c=getattr(p,MODE).launch_persistent_context('/tmp/prof'+str(time.time()),**L,**dev,timezone_id='Australia/Brisbane'); d=c.new_page(); print(d.evaluate('navigator.userAgent')); d.goto(U); d.wait_for_timeout(2500)
     js=lambda n: d.evaluate('n=>window.R(n)',n); shot=lambda n: d.screenshot(path=f'out/{MODE}-{n}.png',timeout=90000); again=lambda: (d.goto(U+'?x'),d.wait_for_timeout(2500))
 for n in (sys.argv[2:] or S):
     try: say(js(n))
