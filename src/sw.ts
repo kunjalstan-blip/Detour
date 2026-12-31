@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Keeps a copy of the whole app on the phone, so it opens without signal. It holds no trip data.
-import { suggest, onward, type Mind } from './lib/wake';
+import { suggest, onward, lastFix, type Mind } from './lib/wake';
+import { spots, townAt } from './lib/spot';
 import { isTrip, type Trip } from './lib/trip';
 import type { Live } from './lib/flight';
 import type { Forecast } from './lib/can';
@@ -25,7 +26,7 @@ const whole = (d?: Mind): Mind => ({ ...d, want: d?.want ?? {}, been: d?.been ??
 async function think(at: number | undefined, o: Kept, wx?: Forecast) {
   const t = at ?? Date.now(); let x = { id: '', url: '#/', body: 'I had a thought about today. Come and see.' };
   try { const [T, d, said] = await Promise.all([kv<Trip>('readonly', (s) => s.get('trip')), kv<Mind>('readonly', (s) => s.get('diary')), kv<Record<string, number>>('readonly', (s) => s.get('said'))]);
-    if (isTrip(T)) { x = suggest(T, t, whole(d), o.live, (wx?.at ?? 0) > (o.wx?.at ?? 0) ? wx : o.wx, at ? {} : said); if (!at && x.id) await kv('readwrite', (s) => { s.put({ ...said, [x.id]: t }, 'said'); }); } } catch { /* say something anyway */ }
+    if (isTrip(T)) { const w = whole(d), fix = lastFix(w, t), town = fix && townAt(fix.at), list = town ? await spots(town, async (u) => (await (await caches.open(C)).match(u)) ?? fetch(u)).catch(() => []) : []; x = suggest(T, t, w, o.live, (wx?.ha ?? wx?.at ?? 0) > (o.wx?.ha ?? o.wx?.at ?? 0) ? wx : o.wx, at ? {} : said, list); if (!at && x.id) await kv('readwrite', (s) => { s.put({ ...said, [x.id]: t }, 'said'); }); } } catch { /* say something anyway */ }
   await self.registration.showNotification('Detour', { body: x.body, icon: './icon-192.png', tag: 'now', data: { u: x.url } });
 }
 self.addEventListener('push', (e) => e.waitUntil((async () => {

@@ -28,6 +28,18 @@ const A = {
   bed: <><path d="M5 12v27M5 32h38v7M43 32v-6a6 6 0 00-6-6H20v12" fill={B} /><circle cx="12.500" cy="24.500" r="4.500" fill={W} /></>,
   case: <><path d="M17 14V9a3 3 0 013-3h8a3 3 0 013 3v5" fill="none" /><rect x="7" y="14" width="34" height="26" rx="6" fill={R} /><path d="M15 14v26M33 14v26" /><circle cx="24" cy="26" r="4" fill={Y} /></>,
   cup: <><path d="M8 17h25v13a9 9 0 01-9 9h-7a9 9 0 01-9-9z" fill={W} /><path d="M33 20h4a5 5 0 010 11h-4" fill="none" /><path d="M16 12q-3-3 0-6M24 12q-3-3 0-6" fill="none" /></>,
+  bowl: <><path d="M5 23h38c0 9-6 16-13 18H18C11 39 5 32 5 23z" fill={R} /><path d="M9 23c2-6 8-5 9-1 2-6 9-6 11-1 2-4 8-4 10 2" fill={Y} /><path d="M29 17L41 5M34 19L44 9" stroke="#b77b45" /></>,
+  bun: <><path d="M14 26l10 17 10-17z" fill="#e8b27a" /><path d="M11 26a13 13 0 1126 0c0 3-4 3-5 0-1 4-6 4-8 0-2 4-7 4-8 0-1 3-5 3-5 0z" fill={P} /><circle cx="25" cy="10" r="3.500" fill={R} /></>,
+  glass: <><path d="M7 9h34L26 26v13h7v3H15v-3h7V26z" fill={S} /><path d="M12 15h24L24 27z" fill={P} stroke="none" /><path d="M7 9h34L26 26v13h7v3H15v-3h7V26z" /><circle cx="35" cy="8" r="4" fill={G} /></>,
+  view: <><path d="M4 39L17 14l9 15 5-8 13 18z" fill={G} /><path d="M17 14l5.500 9-5 3-5-3.500z" fill={W} /><circle cx="36" cy="12" r="5" fill={Y} /></>,
+  gate: <><path d="M4 17c9 0 15-4 20-11 5 7 11 11 20 11l-3 6H7z" fill={R} /><path d="M10 23h28v19h-9V32a5 5 0 00-10 0v10h-9z" fill={Y} /></>,
+  tree: <><path d="M21 30h6v13h-6z" fill="#b77b45" /><path d="M24 4c8 0 13 6 12 12 5 3 4 15-6 15H18C8 31 7 19 12 16 11 10 16 4 24 4z" fill={G} /></>,
+  bag: <><path d="M9 16h30l3 26H6z" fill={P} /><path d="M16 21v-6a8 8 0 0116 0v6" fill="none" /></>,
+  wave: <><path d="M4 27c5-6 9-6 13 0s9 6 13 0 9-6 14 0v15H4z" fill={B} /><path d="M4 18c5-6 9-6 13 0s9 6 13 0 9-6 14 0" fill="none" stroke={B} strokeWidth="4" /></>,
+  boat: <><path d="M5 28h38l-6 12H11z" fill={R} /><path d="M12 28v-9h20l5 9z" fill={W} /><path d="M20 19V8h7v11" fill={Y} /></>,
+  loo: <><rect x="6" y="6" width="36" height="36" rx="8" fill={B} /><circle cx="17" cy="15" r="3" fill={W} /><circle cx="31" cy="15" r="3" fill={W} /><path d="M13 21h8v15h-8zM31 21l5 10h-3v5h-4v-5h-3z" fill={W} /></>,
+  cross: <><rect x="6" y="6" width="36" height="36" rx="8" fill={W} /><path d="M20 13h8v7h7v8h-7v7h-8v-7h-7v-8h7z" fill={G} /></>,
+  walk: <><circle cx="26" cy="8" r="4.500" fill={Y} /><path d="M25 14l-7 5-3 8M25 14l3 9 8 4M25 14l-3 14-8 13M22 28l9 5 2 9" fill="none" strokeWidth="5" /></>,
   more: <><rect x="7" y="7" width="15" height="15" rx="5" fill={R} /><rect x="26" y="7" width="15" height="15" rx="5" fill={Y} /><rect x="7" y="26" width="15" height="15" rx="5" fill={G} /><rect x="26" y="26" width="15" height="15" rx="5" fill={B} /></>,
 } satisfies Record<string, ReactNode>;
 export type Sticker = keyof typeof A;

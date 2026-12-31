@@ -38,12 +38,12 @@ export function wakeups(c: Code, s: State, now: number): Msg[] {
   const go = (id: string, tz: string, f = '', spare = 0): Msg[] => { const { day } = local(now, tz), used = (s.count[day] ?? 0) + (c.r[day] ?? 0); if (sent[id] || used + spare >= CAP || !awake(c.q, now, tz)) return []; sent[id] = sent.last = now; s.count[day] = (s.count[day] ?? 0) + 1; return [{ k: 'now', f }]; };
   // A flight has moved, so the "time to go" in Calendar is wrong. Say it at the right time instead. Not when it's a change of planes.
   for (const w of mine) { const l = s.live[w.key], d = dep(w), lead = (w.tz === CN && w.tz2 !== CN ? 265 : 195) * MIN; if (l && !l.outAct && !l.offAct && Math.abs(d - w.dep!) >= 20 * MIN && now >= d - lead && now < d - lead + 70 * MIN && (sent[`told ${w.key}`] ?? 0) < Math.min(d, w.dep!) - lead - 30 * MIN && !c.f.some((o) => o.alert && o.to === w.from && w.dep! > o.arr && w.dep! - o.arr < 8 * H)) { const m = go(`go ${w.key}`, w.tz, w.key); if (m.length) return m; } }
-  const last = mine.filter((w) => down(w) <= now).sort((a, b) => b.arr - a.arr)[0], next = mine.filter((w) => down(w) > now).map(dep).sort((a, b) => a - b)[0]; if (last?.tz2 !== CN) return [];
+  const last = mine.filter((w) => down(w) <= now).sort((a, b) => b.arr - a.arr)[0], next = mine.filter((w) => down(w) > now).map(dep).sort((a, b) => a - b)[0]; const Z = last?.tz2 ?? ''; if (Z !== CN && Z !== 'Australia/Sydney') return [];
   // Someone to meet: two and a half hours before they really land.
   const meet = c.f.filter((w) => !w.alert).sort((a, b) => a.arr - b.arr)[0], in2 = meet && !s.live[meet.key]?.cancelled ? s.live[meet.key]?.in ?? meet.arr : 0, left = in2 - now; if (left > 25 * MIN && left < 150 * MIN) { const m = go(`meet ${meet.key}`, CN, meet.key); if (m.length) return m; }
-  if (next && next - now < 5 * H) return []; const { day, m } = local(now, CN); if (now - (sent.last ?? 0) < 100 * MIN) return [];
+  if (next && next - now < 5 * H) return []; const { day, m } = local(now, Z); if (now - (sent.last ?? 0) < 100 * MIN) return [];
   // Keep one back for a flight still to go today, for the time to set off if it has moved, and for whoever's landing.
-  const spare = (next && (local(next, CN).day === day || (next - now < 14 * H && mine.some((w) => dep(w) === next && Math.abs(next - w.dep!) >= 20 * MIN))) ? 1 : 0) + (left > 0 && !sent[`meet ${meet?.key}`] && local(in2, CN).day === day ? 1 : 0);
-  if (now - down(last) < 100 * MIN && !sent[`down ${last.key}`]) return go(`down ${last.key}`, CN, last.key, next && local(next, CN).day === day ? 1 : 0);
-  const slot = SLOTS.find(([k, a, b]) => m >= a && m < b && !sent[`${day} ${k}`]); return slot ? go(`${day} ${slot[0]}`, CN, '', spare) : [];
+  const spare = (next && (local(next, Z).day === day || (next - now < 14 * H && mine.some((w) => dep(w) === next && Math.abs(next - w.dep!) >= 20 * MIN))) ? 1 : 0) + (left > 0 && !sent[`meet ${meet?.key}`] && local(in2, Z).day === day ? 1 : 0);
+  if (now - down(last) < 100 * MIN && !sent[`down ${last.key}`]) return go(`down ${last.key}`, Z, last.key, next && local(next, Z).day === day ? 1 : 0);
+  const slot = SLOTS.find(([k, a, b]) => m >= a && m < b && !sent[`${day} ${k}`]); return slot ? go(`${day} ${slot[0]}`, Z, '', spare) : [];
 }

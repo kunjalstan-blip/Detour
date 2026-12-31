@@ -25,12 +25,13 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 
 **The pause.** GitHub's own timer often skips new repositories, so each run lines up the next. Between runs it waits in an environment called `pause`, made by the first run. Give it a 30 minute wait timer (Settings, Environments, pause), so waiting uses no machine. When a flight is close the job stays awake and looks every 10 to 30 minutes.
 
-**Suggestions while the app is closed.** In China, the same job wakes the phone around lunch, as the evening starts, after a landing, before meeting someone, and when a moved flight changes the time to set off. All of it follows the live flight times, and so does which town the app thinks you're in. The job sends no words and doesn't know the plan. The phone picks one thing from the trip, the time, the light, the forecast, what's booked and what was kept (`src/lib/wake.ts`). Calendar reminders, flight alerts and suggestions together stay within five a day, none while asleep.
+**Suggestions while the app is closed.** In China and Sydney, the same job wakes the phone around lunch, as the evening starts, after a landing, before meeting someone, and when a moved flight changes the time to set off. All of it follows the live flight times, and so does which town the app thinks you're in. The job sends no words and doesn't know the plan. The phone picks one thing from the trip, the time, the light, the forecast, what's booked and what was kept (`src/lib/wake.ts`). Calendar reminders, flight alerts and suggestions together stay within five a day, none while asleep.
 
 ## In the air and on foot
 
 - **The view.** During a flight the map becomes a 3D scene: the plane, a cabin window, or the whole route, lit by the real position of the sun. It runs offline. Your place comes from the phone's GPS, marked GPS, or from takeoff time and route, marked Estimated.
 - **Out of the window.** Towns, seas and mountains coming up, and which side to look.
+- **Right around you.** About 23,000 real places in Brisbane, Sydney, Kunming, Dali, Jinghong and Chengdu ship with the app (`public/near`, made by `scripts/near.py`), so it can say what's 40 m away with no signal and without sending your position anywhere. Opening hours, daylight, rain by the hour and the next departure decide what comes first (`src/lib/spot.ts`). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. **Walk with me** keeps the screen awake and speaks up when something good is close.
 - **Around you.** With location on, nearby ideas ranked by distance, time, light, what's booked, and what you've kept or waved away. Plain rules in `src/lib/smart.ts`; nothing is sent anywhere. The buttons under it open Apple Maps or Google Maps with your position, only when tapped.
 
 ## Can we?

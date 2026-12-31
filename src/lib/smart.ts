@@ -14,8 +14,8 @@ export const HOURS: Record<string, [number, number, number[]]> = { museum: [540,
 type When = 'morning' | 'late' | 'dark' | '';
 export const when = (i: Idea): When => { const s = i.light ?? ''; return i.mood === 'After dark' || /dark|night/i.test(s) ? 'dark' : /sun|afternoon|sunset/i.test(s) ? 'late' : /morning|early/i.test(s) ? 'morning' : ''; };
 /** Said in a sentence. */
-export const farAway = (d: number) => (d < 0.15 ? 'right here' : `${far(d)} away`);
-export const far = (d: number) => (d < 0.15 ? 'Right here' : d < 0.95 ? `${Math.round(d * 20) * 50} m` : `${d < 10 ? Math.round(d * 10) / 10 : Math.round(d)} km`);
+export const farAway = (d: number) => (d < 0.04 ? 'right here' : `${far(d)} away`);
+export const far = (d: number) => (d < 0.04 ? 'Right here' : d < 0.995 ? `${Math.round(d * 100) * 10} m` : `${d < 10 ? Math.round(d * 10) / 10 : Math.round(d)} km`);
 /** Straight lines run short in a real street, so walking times allow a third more. */
 export const foot = (d: number) => (d < 2.2 ? `${Math.max(2, Math.round((d * 1.35) / 4.7 * 60))} min walk` : '');
 /** The next thing with a time on it, and how long until you'd set off. */
@@ -41,8 +41,8 @@ export function near(T: Trip, t: number, d: Taste, live: Record<string, Live>, a
     if (m < 390 || m > 1395) sc -= 30;
     if (d.want[i.id]) { sc += 16; why = why ? `You kept this. ${why}` : 'You kept this one'; } else if (loose.includes(i.id)) { sc += 13; why ||= 'You had this in mind for today'; }
     sc += like[i.mood]; const b = d.learn?.best[i.mood]; if (!why && b && (d.learn?.like[i.mood] ?? 0) >= 2 && b.id !== i.id && b.ms > 25 * MIN) why = `You stayed ${Math.round(b.ms / MIN / 5) * 5} minutes at ${IDEAS.find((x) => x.id === b.id)?.name}, so maybe this`; if (!why && like[i.mood] >= 4) why = `You keep choosing ${({ Outside: 'the outdoors', Eat: 'food', Slow: 'the slow ones', 'After dark': 'nights out' } as const)[i.mood]}`;
-    if (!why) why = a < 0.6 ? 'You’re practically there' : i.hook.replace(/\.$/, '');
-    out.push({ id: i.id, kind: a < 0.16 ? 'here' : 'place', title: i.name, why, url: `#/idea/${i.id}`, idea: i, away: a, score: sc });
+    if (!why) why = a < 0.6 && !i.rough ? 'You’re practically there' : i.hook.replace(/\.$/, '');
+    out.push({ id: i.id, kind: a < 0.16 && !i.rough ? 'here' : 'place', title: i.name, why, url: `#/idea/${i.id}`, idea: i, away: a, score: sc });
   }
   return out.sort((a, b) => b.score - a.score);
 }

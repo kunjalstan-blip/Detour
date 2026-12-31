@@ -77,12 +77,14 @@ async function main() {
       if (good) { const few = c.f.filter((w) => now < w.arr && w.alert).slice(0, 3); let k = 0; for (const w of few) if (await lookV(w)) k++; s.test = [k, few.length, 'VariFlight']; console.log(`Asked again: VariFlight knows ${k} of ${few.length} flights.`); }
     }
     // The weather, a few times a day, from four days before the first flight. Missing it is never a problem.
-    if (now - (s.wx?.at ?? 0) > 5 * 3600000 && c.f.some((w) => now > w.arr - 5 * 86400000) && c.f.some((w) => now < w.arr)) try { s.wx = await forecast(now, fetch, env('WX_BASE')); dirty = true; console.log('Weather: fetched'); } catch { console.log('Weather: not this time'); }
+    if (now - (s.wx?.at ?? 0) > 5 * 3600000 && c.f.some((w) => now > w.arr - 5 * 86400000) && c.f.some((w) => now < w.arr)) try { s.wx = { ...(await forecast(now, fetch, env('WX_BASE'))), h: s.wx?.h, ha: s.wx?.ha }; dirty = true; console.log('Weather: fetched'); } catch { console.log('Weather: not this time'); }
+    // And hour by hour, on every run while the trip is on.
+    if (s.wx && now - (s.wx.ha ?? 0) > 25 * MIN && c.f.some((w) => now > w.arr - 2 * 86400000) && c.f.some((w) => now < w.arr)) try { s.wx.h = await hours(fetch, env('WX_BASE')); s.wx.ha = now; dirty = true; console.log('Rain by the hour: fetched'); } catch { console.log('Rain by the hour: not this time'); }
     const msgs = decide(c, s, now); if (!msgs.length) msgs.push(...wakeups(c, s, now)); // a flight always goes first
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
     for (const m of msgs) {
       // A wake-up brings the forecast and the flight nearest in time, in case the phone hasn't been opened for a while. The phone chooses what to say.
-      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; const h = await hours(fetch, env('WX_BASE')).catch(() => undefined); await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, h, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
+      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, h: s.wx.h, ha: s.wx.ha, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
       const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200);
     }
     console.log(`Checked. ${n} looked up, ${msgs.length} alerts. So far: ${aero} FlightAware this month, ${calls} VariFlight.`);

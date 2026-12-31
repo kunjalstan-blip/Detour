@@ -15,6 +15,7 @@ import { Left } from './Checks';
 import { Safe } from './Safe';
 import { Remember } from './Remember';
 import { Buddy, Doors } from './Buddy';
+import { RightHere } from './Here';
 import { Art } from './Stickers';
 
 export const kindIcon = (i: Item) => (i.kind === 'flight' ? 'plane' : i.kind === 'train' ? 'train' : 'bed');
@@ -49,6 +50,7 @@ export function Now() {
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
       <Safe quiet><First /></Safe>
+      <Safe quiet><RightHere /></Safe>
       {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
         <div className="what"><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
       <Doors />

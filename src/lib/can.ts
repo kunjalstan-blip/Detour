@@ -67,7 +67,9 @@ export function joinSay(j: Join): { head: string; more: string } {
 
 /** One city, one day: date, weather code, chance of rain %, cloud %, high, low, wind km/h. */
 export type Wx = [string, number, number, number, number, number, number];
-export interface Forecast { at: number; c: Partial<Record<CityId, Wx[]>>; /** The next few hours, from this one: chance of rain %, weather code. */ h?: Partial<Record<CityId, [number, number][]>> }
+export interface Forecast { at: number; c: Partial<Record<CityId, Wx[]>>; /** The next few hours, from this one: chance of rain %, weather code. */ h?: Partial<Record<CityId | 'sydney' | 'brisbane', [number, number][]>>; /** When those hours were asked for. */ ha?: number }
+/** Rain at this hour, from the hour-by-hour forecast. Undefined when that's too old to trust. `dry` is when it starts, if it isn't raining yet. */
+export function rainNow(f: Forecast | undefined, k: CityId | 'sydney' | 'brisbane', t: number): { now: boolean; dry?: number } | undefined { const l = f?.h?.[k], a = f?.ha ?? f?.at ?? 0; if (!l || t < a - H || t - a > 5 * H) return; const h0 = Math.floor(a / H), i = Math.max(0, Math.floor(t / H) - h0), w = l.findIndex(([p, c], n) => n >= i && p >= 55 && c >= 51); return w < 0 ? { now: false } : w - i < 2 ? { now: true } : { now: false, dry: (h0 + w) * H }; }
 export const wxOn = (f: Forecast | undefined, c: CityId, date: string) => f?.c[c]?.find((x) => x[0] === date);
 export const wet = (w: Wx) => (w[2] >= 55 && w[1] >= 51) || w[1] >= 61;
 /** 0 is grim, 1 is a clear still day. */
