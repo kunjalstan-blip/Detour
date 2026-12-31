@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as db from '../lib/db';
-import { isTrip, span, type Flight, type Trip } from '../lib/trip';
+import { follow as followFlights, isTrip, span, type Flight, type Trip } from '../lib/trip';
 import { riding, tookOff, touched } from '../lib/ride';
 import type { Live, Fix } from '../lib/flight';
 import { calendar, plan } from '../lib/nudges';
@@ -33,7 +33,7 @@ export type Net = 'quiet' | 'off' | 'wait' | 'ok' | 'fail' | 'nokey' | 'badkey' 
 interface S { ready: boolean; trip: Trip | null; d: Diary; live: Record<string, Live>; net: Net; seen: number; /** Where the phone is, while the app is open. */ here?: Fix & { pretend?: boolean }; gps?: 'on' | 'denied' | 'lost'; test?: [number, number, string]; timer?: boolean; wx?: Forecast; toast: { text: string; id: number; u?: string } | null; safe: boolean }
 let s: S = { ready: false, trip: null, d: empty(), live: {}, net: 'off', seen: 0, toast: null, safe: true };
 const subs = new Set<() => void>();
-export const set = (p: Partial<S>) => { s = { ...s, ...p }; subs.forEach((f) => f()); };
+export const set = (p: Partial<S>) => { s = { ...s, ...p }; if (p.live) followFlights(s.live); subs.forEach((f) => f()); };
 export const state = () => s;
 /** Leave a rehearsal: go back to exactly what was saved. */
 export async function wake() { jumpTo(null); if (new URLSearchParams(location.search).has('at')) { location.replace(location.pathname); return; } const [d, t, l] = await Promise.all([db.get<Diary>('kv', 'diary'), db.get<Trip>('kv', 'trip'), db.get<{ live: Record<string, Live> }>('kv', 'live')]).catch(() => [undefined, undefined, undefined] as const); set({ d: { ...empty(), ...d }, ...(isTrip(t) ? { trip: t } : {}), live: l?.live ?? {} }); goTo('#/'); }

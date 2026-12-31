@@ -1,6 +1,6 @@
 // Runs on GitHub Actions. Asks FlightAware about your flights (VariFlight as well, if it has a key), then leaves an encrypted answer on the `live` branch.
 // Nothing about the trip is ever printed: this log is public.
-import { forecast } from './wx';
+import { forecast, hours } from './wx';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { Aero, every } from './aero';
@@ -82,7 +82,7 @@ async function main() {
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
     for (const m of msgs) {
       // A wake-up brings the forecast and the flight nearest in time, in case the phone hasn't been opened for a while. The phone chooses what to say.
-      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
+      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; const h = await hours(fetch, env('WX_BASE')).catch(() => undefined); await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, h, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
       const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200);
     }
     console.log(`Checked. ${n} looked up, ${msgs.length} alerts. So far: ${aero} FlightAware this month, ${calls} VariFlight.`);

@@ -23,22 +23,27 @@ export function decide(c: Code, s: State, now: number): Msg[] {
     const l = s.live[w.key]; if (!l || !w.alert) continue;
     const t = (s.told[w.key] ??= {}), base = t.out ?? w.dep, left = (l.out ?? 0) - now, near = left < 5 * 3600000 && !l.outAct;
     if (l.cancelled) { if (!t.cancelled && (near || awake(c.q, now, w.tz))) { t.cancelled = true; room(w.tz, near, true); out.push({ k: 'cancelled', f: w.key }); } continue; }
-    if (base && l.out && left < 26 * 3600000 && !l.offAct && Math.abs(l.out - base) >= 15 * MIN && room(w.tz, near)) { const m = Math.round((l.out - base) / MIN); t.out = l.out; out.push({ k: m > 0 ? 'delay' : 'earlier', f: w.key, m: Math.abs(m), t: l.out, tz: w.tz }); }
+    if (base && l.out && left < 26 * 3600000 && !l.offAct && Math.abs(l.out - base) >= 15 * MIN && room(w.tz, near)) { const m = Math.round((l.out - base) / MIN); t.out = l.out; (s.nudged ??= {})[`told ${w.key}`] = now; out.push({ k: m > 0 ? 'delay' : 'earlier', f: w.key, m: Math.abs(m), t: l.out, tz: w.tz }); }
     else if (l.status === 'Delayed' && near && !t.held && !t.out && base && l.out && Math.abs(l.out - base) < 15 * MIN && room(w.tz, near)) { t.held = true; out.push({ k: 'held', f: w.key }); }
     if (l.gate && near && l.gate !== t.gate && (t.gate || left < 3 * 3600000) && room(w.tz, near)) { t.gate = l.gate; out.push({ k: 'gate', f: w.key, g: l.gate }); }
   }
   return out;
 }
 
-/** Around lunch, and as the evening starts: the gaps between the Calendar reminders. Minutes after midnight. */
-const SLOTS: [string, number][] = [['noon', 760], ['eve', 1110]], CN = 'Asia/Shanghai';
-/** Times to wake the phone so it can suggest something. This job doesn't know what: it only knows the flights, so it stays quiet outside China, asleep, or with a flight still ahead that day. */
+/** Around lunch, and as the evening starts: the gaps between the Calendar reminders. [from, until] in minutes after midnight. */
+const SLOTS: [string, number, number][] = [['noon', 760, 870], ['eve', 1110, 1230]], CN = 'Asia/Shanghai', H = 60 * MIN;
+/** Times to wake the phone so it can suggest something. This job doesn't know what: it only knows the flights. Everything hangs off their live times, not the ticket. */
 export function wakeups(c: Code, s: State, now: number): Msg[] {
-  const mine = c.f.filter((w) => w.alert && w.dep && !s.live[w.key]?.cancelled), down = (w: Want) => { const l = s.live[w.key]; return l?.onAct ?? l?.inAct ?? (l?.in ?? w.arr) + 10 * MIN; };
-  const last = mine.filter((w) => down(w) <= now).sort((a, b) => b.arr - a.arr)[0], next = mine.filter((w) => down(w) > now).map((w) => s.live[w.key]?.out ?? w.dep!).sort((a, b) => a - b)[0]; if (last?.tz2 !== CN) return [];
-  const { day, m } = local(now, CN); if (next && (local(next, CN).day === day || next - now < 5 * 3600000)) return [];
-  const sent = (s.nudged ??= {}), used = (s.count[day] ?? 0) + (c.r[day] ?? 0); if (used >= CAP || !awake(c.q, now, CN) || now - (sent.last ?? 0) < 100 * MIN) return [];
-  const go = (id: string): Msg[] => { sent[id] = sent.last = now; s.count[day] = (s.count[day] ?? 0) + 1; return [{ k: 'now', f: id.startsWith('down') ? last.key : '' }]; };
-  if (now - down(last) < 100 * MIN && !sent[`down ${last.key}`]) return go(`down ${last.key}`);
-  const slot = SLOTS.find(([k, from]) => m >= from && m < from + 90 && !sent[`${day} ${k}`]); return slot ? go(`${day} ${slot[0]}`) : [];
+  const mine = c.f.filter((w) => w.alert && w.dep && !s.live[w.key]?.cancelled), down = (w: Want) => { const l = s.live[w.key]; return l?.onAct ?? l?.inAct ?? (l?.in ?? w.arr) + 10 * MIN; }, dep = (w: Want) => s.live[w.key]?.outAct ?? s.live[w.key]?.out ?? w.dep!, sent = (s.nudged ??= {});
+  const go = (id: string, tz: string, f = '', spare = 0): Msg[] => { const { day } = local(now, tz), used = (s.count[day] ?? 0) + (c.r[day] ?? 0); if (sent[id] || used + spare >= CAP || !awake(c.q, now, tz)) return []; sent[id] = sent.last = now; s.count[day] = (s.count[day] ?? 0) + 1; return [{ k: 'now', f }]; };
+  // A flight has moved, so the "time to go" in Calendar is wrong. Say it at the right time instead. Not when it's a change of planes.
+  for (const w of mine) { const l = s.live[w.key], d = dep(w), lead = (w.tz === CN && w.tz2 !== CN ? 265 : 195) * MIN; if (l && !l.outAct && !l.offAct && Math.abs(d - w.dep!) >= 20 * MIN && now >= d - lead && now < d - lead + 70 * MIN && (sent[`told ${w.key}`] ?? 0) < Math.min(d, w.dep!) - lead - 30 * MIN && !c.f.some((o) => o.alert && o.to === w.from && w.dep! > o.arr && w.dep! - o.arr < 8 * H)) { const m = go(`go ${w.key}`, w.tz, w.key); if (m.length) return m; } }
+  const last = mine.filter((w) => down(w) <= now).sort((a, b) => b.arr - a.arr)[0], next = mine.filter((w) => down(w) > now).map(dep).sort((a, b) => a - b)[0]; if (last?.tz2 !== CN) return [];
+  // Someone to meet: two and a half hours before they really land.
+  const meet = c.f.filter((w) => !w.alert).sort((a, b) => a.arr - b.arr)[0], in2 = meet && !s.live[meet.key]?.cancelled ? s.live[meet.key]?.in ?? meet.arr : 0, left = in2 - now; if (left > 25 * MIN && left < 150 * MIN) { const m = go(`meet ${meet.key}`, CN, meet.key); if (m.length) return m; }
+  if (next && next - now < 5 * H) return []; const { day, m } = local(now, CN); if (now - (sent.last ?? 0) < 100 * MIN) return [];
+  // Keep one back for a flight still to go today, for the time to set off if it has moved, and for whoever's landing.
+  const spare = (next && (local(next, CN).day === day || (next - now < 14 * H && mine.some((w) => dep(w) === next && Math.abs(next - w.dep!) >= 20 * MIN))) ? 1 : 0) + (left > 0 && !sent[`meet ${meet?.key}`] && local(in2, CN).day === day ? 1 : 0);
+  if (now - down(last) < 100 * MIN && !sent[`down ${last.key}`]) return go(`down ${last.key}`, CN, last.key, next && local(next, CN).day === day ? 1 : 0);
+  const slot = SLOTS.find(([k, a, b]) => m >= a && m < b && !sent[`${day} ${k}`]); return slot ? go(`${day} ${slot[0]}`, CN, '', spare) : [];
 }
