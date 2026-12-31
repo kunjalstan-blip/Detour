@@ -18,7 +18,7 @@ export function stay(i: Idea): number {
   return s.includes('hour and a half') ? 90 : s.includes('half an hour') ? 30 : s.includes('few hours') ? 150 : m ? +m[1] + 15 : h ? ((+h[1] + +(h[2] ?? h[1])) / 2) * 60 : i.far ? 150 : i.mood === 'Eat' ? 50 : 60;
 }
 /** Places that are still worth it at nine at night. */
-const LATE = new Set(['oldtown', 'greenlake', 'panda']);
+export const LATE = new Set(['oldtown', 'greenlake', 'panda']);
 export interface Verdict { ok: 'yes' | 'tight' | 'no'; say: string; back: number }
 export interface Room { /** When you'd want to be back. */ till: number; ms: number; why: string; timed: boolean }
 /** How long you have, and what ends it. */

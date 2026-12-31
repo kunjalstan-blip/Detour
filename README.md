@@ -25,6 +25,8 @@ Then Actions, Live flights, **Run workflow**, leaving the box empty. A test aler
 
 **The pause.** GitHub's own timer often skips new repositories, so each run lines up the next. Between runs it waits in an environment called `pause`, made by the first run. Give it a 30 minute wait timer (Settings, Environments, pause), so waiting uses no machine. When a flight is close the job stays awake and looks every 10 to 30 minutes.
 
+**Suggestions while the app is closed.** In China, the same job wakes the phone around lunch, as the evening starts and after a landing. The job sends no words and doesn't know the plan. The phone picks one thing from the trip, the time, the light, the forecast, what's booked and what was kept (`src/lib/wake.ts`). Calendar reminders, flight alerts and suggestions together stay within five a day, none while asleep.
+
 ## In the air and on foot
 
 - **The view.** During a flight the map becomes a 3D scene: the plane, a cabin window, or the whole route, lit by the real position of the sun. It runs offline. Your place comes from the phone's GPS, marked GPS, or from takeoff time and route, marked Estimated.

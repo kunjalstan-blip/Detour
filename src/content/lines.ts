@@ -44,6 +44,8 @@ export const LIVE = {
   cancelled: ['{no} shows as cancelled. Check with the airline now.'],
   hello: ['Live flights are on. This is how I’ll tell you.'],
 };
+/** A suggestion sent while the app is closed. */
+export const NOW = ['If you’ve got a gap: {what}. {why}', '{what}, if you feel like it. {why}', 'Thinking out loud: {what}. {why}', 'No plan? {what}. {why}'];
 /** Short replies inside the app. */
 export const REACT = {
   want: ['Kept. No pressure.', 'On the maybe pile.', 'Good taste.'],

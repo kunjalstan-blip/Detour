@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { Aero, every } from './aero';
 import { Vari, keep, nextLook, type Want } from './vari';
-import { decide, fresh, type Code, type State } from './decide';
+import { decide, fresh, wakeups, type Code, type State } from './decide';
 import { send, un64, b64 } from './push';
 
 const MIN = 60000, MAX = Number(process.env.LOOKUPS ?? 98), MONTHLY = Number(process.env.MONTHLY_CALLS ?? 700), LONGEST = Number(process.env.RUN_MINUTES ?? 330) * MIN, began = Date.now();
@@ -78,9 +78,13 @@ async function main() {
     }
     // The weather, a few times a day, from four days before the first flight. Missing it is never a problem.
     if (now - (s.wx?.at ?? 0) > 5 * 3600000 && c.f.some((w) => now > w.arr - 5 * 86400000) && c.f.some((w) => now < w.arr)) try { s.wx = await forecast(now, fetch, env('WX_BASE')); dirty = true; console.log('Weather: fetched'); } catch { console.log('Weather: not this time'); }
-    const msgs = decide(c, s, now);
+    const msgs = decide(c, s, now); if (!msgs.length) msgs.push(...wakeups(c, s, now)); // a flight always goes first
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
-    for (const m of msgs) { const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200); }
+    for (const m of msgs) {
+      // A wake-up brings the forecast and the flight nearest in time, in case the phone hasn't been opened for a while. The phone chooses what to say.
+      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
+      const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200);
+    }
     console.log(`Checked. ${n} looked up, ${msgs.length} alerts. So far: ${aero} FlightAware this month, ${calls} VariFlight.`);
     // Stay awake while something is close. Otherwise the next run, half an hour from now, picks it up.
     const next = Math.min(...c.f.flatMap((w) => [nextA(w), nextV(w)]).filter((x) => x - Date.now() < 45 * MIN));

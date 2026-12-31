@@ -1,5 +1,9 @@
 /// <reference lib="webworker" />
 // Keeps a copy of the whole app on the phone, so it opens without signal. It holds no trip data.
+import { suggest, knockOn, type Mind } from './lib/wake';
+import { isTrip, type Trip } from './lib/trip';
+import type { Live } from './lib/flight';
+import type { Forecast } from './lib/can';
 declare const self: ServiceWorkerGlobalScope; declare const __FILES__: string[]; declare const __V__: string;
 const C = `detour-${__V__}`;
 self.addEventListener('install', (e) => e.waitUntil(caches.open(C).then((c) => c.addAll(__FILES__.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
@@ -12,16 +16,26 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.open(C).then(async (c) => (await c.match(r.mode === 'navigate' ? './' : r, { ignoreSearch: true })) ?? fetch(r)));
 });
 
-// An alert about a flight. It arrives encrypted and brings the new times with it, so the app is up to date even if the web isn't reachable.
+// An alert about a flight, or a nudge to suggest something. It arrives encrypted and brings the new times with it, so the app is up to date even if the web isn't reachable.
 interface Pack { lines: Record<string, string[]>; names: Record<string, { no: string; u: string }> }
-type Row = { key: string; fetched: number };
+type Row = Live; interface Kept { live: Record<string, Row>; seen?: number; wx?: Forecast }
 const kv = <T,>(mode: IDBTransactionMode, f: (o: IDBObjectStore) => IDBRequest | void) => new Promise<T | undefined>((res) => { const r = indexedDB.open('detour'); r.onerror = () => res(undefined); r.onsuccess = () => { try { const t = r.result.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => { res(q ? q.result as T : undefined); r.result.close(); }; t.onerror = t.onabort = () => res(undefined); } catch { res(undefined); } }; });
+/** The app is closed and it's a good moment: look at the day and suggest one thing. Everything it reads is already on the phone. */
+async function think(at: number | undefined, o: Kept, wx?: Forecast) {
+  const t = at ?? Date.now(); let x = { id: '', url: '#/', body: 'I had a thought about today. Come and see.' };
+  try { const [T, d, said] = await Promise.all([kv<Trip>('readonly', (s) => s.get('trip')), kv<Mind>('readonly', (s) => s.get('diary')), kv<Record<string, number>>('readonly', (s) => s.get('said'))]);
+    if (isTrip(T)) { x = suggest(T, t, { ...d, want: d?.want ?? {}, been: d?.been ?? {}, nights: d?.nights ?? {}, landed: d?.landed ?? {} }, o.live, (wx?.at ?? 0) > (o.wx?.at ?? 0) ? wx : o.wx, at ? {} : said); if (!at && x.id) await kv('readwrite', (s) => { s.put({ ...said, [x.id]: t }, 'said'); }); } } catch { /* say something anyway */ }
+  await self.registration.showNotification('Detour', { body: x.body, icon: './icon-192.png', tag: 'now', data: { u: x.url } });
+}
 self.addEventListener('push', (e) => e.waitUntil((async () => {
-  let m: { k?: string; f?: string; m?: number; g?: string; t?: number; tz?: string; e?: string; l?: Row } = {}; try { m = e.data!.json(); } catch { /* empty */ }
-  if (m.l?.key) { const o = (await kv<{ live: Record<string, Row> }>('readonly', (s) => s.get('live'))) ?? { live: {} }; if ((o.live[m.l.key]?.fetched ?? 0) <= m.l.fetched) { o.live[m.l.key] = m.l; await kv('readwrite', (s) => { s.put(o, 'live'); }); } }
+  let m: { k?: string; f?: string; m?: number; g?: string; t?: number; tz?: string; e?: string; l?: Row; wx?: Forecast; /** A trial: pretend it's this moment, and remember nothing. */ at?: number } = {}; try { m = e.data!.json(); } catch { /* empty */ }
+  const o = (await kv<Kept>('readonly', (s) => s.get('live'))) ?? { live: {} };
+  if (m.l?.key && (o.live[m.l.key]?.fetched ?? 0) <= m.l.fetched) { o.live[m.l.key] = m.l; await kv('readwrite', (s) => { s.put(o, 'live'); }); }
+  if (m.k === 'now') { await think(m.at, o, m.wx); return; }
   const p = await kv<Pack>('readonly', (s) => s.get('pack')), f = p?.names[m.f ?? ''], v: Record<string, unknown> = { no: f?.no ?? 'Your flight', m: m.m, g: m.g, t: m.t ? new Intl.DateTimeFormat('en-GB', { timeZone: m.tz ?? 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' }).format(m.t) : '' };
   const l = m.e ? ['Alerts work, but live flights don’t yet. Open Setup to see why.'] : p?.lines[m.k ?? ''] ?? ['A flight changed. Have a look.'];
-  await self.registration.showNotification('Detour', { body: l[Math.floor(Math.random() * l.length)].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? '')), icon: './icon-192.png', tag: `${m.k}-${m.f ?? ''}`, data: { u: m.e ? '#/setup' : f?.u ?? '#/' } });
+  let more = ''; if (m.k === 'delay' || m.k === 'earlier') try { const T = await kv<Trip>('readonly', (s) => s.get('trip')); if (isTrip(T)) more = knockOn(T, o.live, m.f ?? ''); } catch { /* the alert matters more */ }
+  await self.registration.showNotification('Detour', { body: l[Math.floor(Math.random() * l.length)].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? '')) + more, icon: './icon-192.png', tag: `${m.k}-${m.f ?? ''}`, data: { u: m.e ? '#/setup' : f?.u ?? '#/' } });
   for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage('live');
 })()));
 self.addEventListener('notificationclick', (e) => { e.notification.close(); const u = `${self.registration.scope}${e.notification.data?.u ?? ''}`; e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (w) => { if (w[0]) { await w[0].focus(); w[0].postMessage({ go: e.notification.data?.u }); return; } await self.clients.openWindow(u); })); });
