@@ -1,7 +1,7 @@
 # Turns an OpenStreetMap export into the small files in public/near. Usage: python3 scripts/near.py <folder with city.json files>
 # Map data (c) OpenStreetMap contributors, ODbL.
 import json,sys,math,re
-src=sys.argv[1]; day='2026-12-31'
+src=sys.argv[1]; day='2027-01-01'
 def cat(t):
     a,to,s,l,r,h,n,m=(t.get(k,'') for k in('amenity','tourism','shop','leisure','railway','historic','natural','man_made'))
     if a=='cafe' or s=='coffee': return 'coffee'

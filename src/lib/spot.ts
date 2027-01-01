@@ -7,7 +7,7 @@ export type Cat = 'coffee' | 'eat' | 'sweet' | 'drink' | 'see' | 'view' | 'templ
 export interface Spot { id: string; at: LL; c: Cat; n: string; zh?: string; h?: string; q?: string }
 export interface Near { s: Spot; /** Metres. */ d: number; /** Degrees from north. */ b: number; open?: boolean; note: string; score: number }
 export type Town = 'brisbane' | 'sydney' | 'kunming' | 'dali' | 'banna' | 'chengdu';
-const BOX: Record<Town, [number, number, number, number]> = { brisbane: [-27.66, 152.93, -27.35, 153.18], sydney: [-33.96, 151.15, -33.8, 151.3], kunming: [24.78, 102.6, 25.13, 103.37], dali: [25.55, 100.05, 25.98, 100.36], banna: [21.83, 100.7, 22.09, 101.29], chengdu: [30.27, 103.93, 30.72, 104.48] };
+const BOX: Record<Town, [number, number, number, number]> = { brisbane: [-27.75, 152.8, -27.2, 153.3], sydney: [-34.2, 150.25, -33.5, 151.4], kunming: [24.75, 102.55, 25.2, 103.45], dali: [25.5, 99.95, 26.05, 100.4], banna: [21.75, 100.5, 22.15, 101.35], chengdu: [30.25, 103.85, 30.8, 104.55] };
 export const townAt = (p: LL): Town | undefined => (Object.keys(BOX) as Town[]).find((k) => { const [s, w, n, e] = BOX[k]; return p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e; });
 export const zoneOf = (k: Town) => (k === 'brisbane' ? 'Australia/Brisbane' : k === 'sydney' ? 'Australia/Sydney' : 'Asia/Shanghai');
 interface File { k: Cat[]; p: [number, number, number, string, string?, string?, string?][] }
@@ -56,13 +56,15 @@ export function around(l: Spot[], at: LL, t: number, tz: string, o: { cats?: Cat
     if (Math.abs(x.at[0] - at[0]) > dy) continue; if (o.cats && !o.cats.includes(x.c)) continue; const d = metres(at, x.at); if (d > reach) continue;
     const w = o.cats ? 30 : want(x.c, m, toSet, up, !!o.rain); if (w <= 0) continue;
     const h = hours(x.h, dow, m + d / 78), kind = [x.q ? x.q[0].toUpperCase() + x.q.slice(1) : WORD[x.c]]; if (h && !h.open && !o.cats) continue;
-    const dull = o.cats ? 0 : (CHAIN.test(`${x.n} ${x.zh ?? ''}`) ? 30 : 0) + (tz === 'Asia/Shanghai' && x.c === 'eat' && AWAY.test(`${x.n} ${x.q ?? ''}`) ? 26 : 0);
+    const dull = o.cats ? 0 : (x.q === 'church' ? 14 : 0) + (CHAIN.test(`${x.n} ${x.zh ?? ''}`) ? 30 : 0) + (tz === 'Asia/Shanghai' && x.c === 'eat' && AWAY.test(`${x.n} ${x.q ?? ''}`) ? 26 : 0);
     const light = (x.c === 'view' || x.c === 'water') && toSet > 0 && toSet < 100 ? `Sunset in ${Math.round(toSet / 5) * 5} min` : '';
-    out.push({ s: x, d, b: bearing(at, x.at), open: h?.open, note: [...kind, light || (h ? (h.open ? (h.until ? `open until ${h.until}` : 'always open') : h.from ? `opens at ${h.from}` : 'shut today') : '')].filter(Boolean).join(', '), score: w - dull - (o.cats ? d / 8 : d < 60 ? 0 : (d - 60) / 26) + (h?.open ? 7 : h ? -25 : 0) + (x.zh || !/[\u4e00-\u9fff]/.test(x.n) ? 3 : 0) });
+    out.push({ s: x, d, b: bearing(at, x.at), open: h?.open, note: [...kind, light || (h ? (h.open ? (h.until ? `open until ${h.until}` : 'always open') : h.from ? `opens at ${h.from}` : 'shut today') : '')].filter(Boolean).join(', '), score: w - dull - (o.cats ? d / 8 : d < 60 ? 0 : (d - 60) / (26 * Math.max(1, reach / 1200))) + (h?.open ? 7 : h ? -25 : 0) + (x.zh || !/[\u4e00-\u9fff]/.test(x.n) ? 3 : 0) });
   }
   out.sort((a, b) => b.score - a.score); if (o.cats) return out.slice(0, o.max ?? 14);
   // A mix, not five cafes in a row.
-  const n = new Map<Cat, number>(), pick: Near[] = []; for (const x of out) { if (x.score < -8) break; const k = n.get(x.s.c) ?? 0; if (k >= 2) continue; n.set(x.s.c, k + 1); pick.push(x); if (pick.length >= (o.max ?? 8)) break; } return pick;
+  const n = new Map<Cat, number>(), pick: Near[] = []; for (const x of out) { if (x.score < -8) break; const k = n.get(x.s.c) ?? 0; if (k >= (x.s.c === out[0].s.c ? 3 : 2)) continue; n.set(x.s.c, k + 1); pick.push(x); if (pick.length >= (o.max ?? 8)) break; } return pick;
 }
+/** The best within a walk. In a quiet spot it looks further out, until there's something to say. */
+export function best(l: Spot[], at: LL, t: number, tz: string, o: { rain?: boolean; most: number }): { l: Near[]; reach: number } { let r = { l: [] as Near[], reach: 0 }; for (const reach of [1200, 2500, 6000, 15000]) { if (reach > 1200 && reach > o.most) break; r = { l: around(l, at, t, tz, { rain: o.rain, reach: Math.min(reach, o.most) }), reach }; if (r.l.length >= 4) break; } return r; }
 /** Where you're standing, in words: the nearest thing with a name. */
 export function standing(l: Spot[], at: LL): { n: string; d: number } | undefined { let best: { n: string; d: number } | undefined, top = 260; for (const x of l) { if (!x.n || Math.abs(x.at[0] - at[0]) > 0.0024) continue; const d = metres(at, x.at), k = ['see', 'view', 'temple', 'green', 'market', 'metro', 'ferry', 'water'].includes(x.c) ? 0.6 : 1.4, q = d * k; if (q < top) { top = q; best = { n: x.c === 'metro' ? `${x.n} metro` : x.n, d }; } } return best; }

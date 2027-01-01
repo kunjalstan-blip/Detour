@@ -6,7 +6,7 @@ import { Pal } from './Pal';
 import { buzz, locateMe, useFollow, useStore } from './store';
 import { idle } from '../lib/rest';
 import { useNow } from './bits';
-import { GROUPS, around, metres, say, spots, standing, townAt, walk, zoneOf, type Cat, type Near, type Spot } from '../lib/spot';
+import { GROUPS, around, best, metres, say, spots, standing, townAt, walk, zoneOf, type Cat, type Near, type Spot } from '../lib/spot';
 import { rainNow } from '../lib/can';
 import { apple, chosen, google } from '../lib/maps';
 import { ago, dur, timeIn } from '../lib/clock';
@@ -25,15 +25,15 @@ export function useHere() {
   useEffect(() => { set(undefined); setB(false); if (!town) return; let on = true; spots(town).then((x) => on && set(x)).catch(() => on && setB(true)); return () => { on = false; }; }, [town]);
   const tz = town ? zoneOf(town) : A.T.tz, rain = town ? rainNow(wx, town as CityId, A.t) : undefined, key = at ? `${at[0].toFixed(5)},${at[1].toFixed(5)}` : '';
   // Nothing further than there's time to walk to and back from before the next plane or train.
-  const n = due(A.T, A.t, live), left = n && n.go - A.t < 5 * 3600000 ? n.go - A.t : undefined, reach = left === undefined ? 1200 : Math.max(0, Math.min(1200, (left / 60000 - 20) * 20));
-  const now = useMemo(() => (l && at && reach > 60 ? around(l, at, A.t, tz, { rain: rain?.now, reach }) : []), [l, key, Math.floor(A.t / 60000), rain?.now, Math.round(reach / 50)]), place = useMemo(() => (l && at ? standing(l, at) : undefined), [l, key]);
-  return { ...A, at, town, l, bad, tz, rain, now, place, n, left, wx, seen, acc: A.here?.acc ?? 30, course: A.here?.course };
+  const n = due(A.T, A.t, live), left = n && n.go - A.t < 5 * 3600000 ? n.go - A.t : undefined, reach = left === undefined ? 15000 : Math.max(0, (left / 60000 - 20) * 20);
+  const { l: now } = useMemo(() => (l && at && reach > 60 ? best(l, at, A.t, tz, { rain: rain?.now, most: reach }) : { l: [], reach: 0 }), [l, key, Math.floor(A.t / 60000), rain?.now, Math.min(300, Math.round(reach / 50))]), place = useMemo(() => (l && at ? standing(l, at) : undefined), [l, key]);
+  return { ...A, at, town, l, bad, tz, rain, now, far: now.length > 0 && now.every((x) => x.d > 1200), place, n, left, wx, seen, acc: A.here?.acc ?? 30, course: A.here?.course };
 }
 type H = ReturnType<typeof useHere>;
 function Arrow({ b, face }: { b: number; face?: number }) { const r = useRef(b), a = b - (face ?? 0); r.current += ((a - r.current + 540) % 360) - 180; return <svg className="needle" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${r.current}deg)` }}><path d="M12 2l7 19-7-4.500L5 21z" fill="currentColor" /></svg>; }
 function Row({ x, h, face }: { x: Near; h: H; face?: number }) {
   const f = face ?? h.course, m = say(x.d, h.acc), here = m === 'Right here';
-  return <li><a href={go(x.s, h.tz === 'Asia/Shanghai')} target="_blank" rel="noreferrer"><Art k={FACE[x.s.c]} size={40} /><span><b>{x.s.n || 'Toilets'}</b><small>{x.s.zh ? <span lang="zh">{x.s.zh} </span> : null}{x.s.n ? x.note : x.s.h ? x.note.replace(/^Toilets,? ?/, '') : ''}</small></span><em>{!here && <Arrow b={x.b} face={f} />}{m}{!here && <small>{f === undefined ? WAY[Math.round(x.b / 45) % 8] : `${walk(x.d)} min`}</small>}</em></a></li>;
+  return <li><a href={go(x.s, h.tz === 'Asia/Shanghai')} target="_blank" rel="noreferrer"><Art k={FACE[x.s.c]} size={40} /><span><b>{x.s.n || 'Toilets'}</b><small>{x.s.zh ? <span lang="zh">{x.s.zh} </span> : null}{x.s.n ? x.note : x.s.h ? x.note.replace(/^Toilets,? ?/, '') : ''}</small></span><em>{!here && <Arrow b={x.b} face={f} />}{m}{!here && <small>{f === undefined || x.d > 3000 ? WAY[Math.round(x.b / 45) % 8] : `${walk(x.d)} min`}</small>}</em></a></li>;
 }
 const Where = ({ h }: { h: H }) => <p className="where"><i className="live" />{h.here!.pretend ? 'Pretending you’re at your hotel' : <>{h.place ? (say(h.place.d, h.acc) === 'Right here' ? `At ${h.place.n}` : `${say(h.place.d, h.acc)} from ${h.place.n}`) : 'Found you'}{h.t - h.here!.t > 90000 ? `, ${ago(h.t - h.here!.t)}` : `, good to ${h.acc < 1000 ? `${Math.max(3, Math.round(h.acc))} m` : `${Math.round(h.acc / 1000)} km`}`}</>}</p>;
 /** What could cut a wander short. */
@@ -44,18 +44,18 @@ export function RightHere() {
   const h = useHere(), { d } = useStore(), trip = h.T.days.some((x) => x.date === new Intl.DateTimeFormat('en-CA', { timeZone: x.tz ?? h.T.tz }).format(h.t)), flying = (h.here?.kmh ?? 0) > 60, [w, setW] = useState(false);
   useFollow(!!d.loc && !!h.town && !flying && 'near');
   if (!d.loc && !h.at) return trip && h.city === 'home' ? <Ask /> : null; if (!h.at || !h.l || flying || h.acc > 800 || (!h.now.length && !h.place)) return null;
-  return <section className="here"><h2>Right around you</h2><Where h={h} /><Heads h={h} />{h.now.length ? <ul>{h.now.slice(0, 4).map((x) => <Row key={x.s.id} x={x} h={h} />)}</ul> : <p className="lead">Nothing much open within a walk just now.</p>}
+  return <section className="here"><h2>{h.far ? 'Closest to you' : 'Right around you'}</h2><Where h={h} /><Heads h={h} />{h.now.length ? <ul>{h.now.slice(0, 4).map((x) => <Row key={x.s.id} x={x} h={h} />)}</ul> : <p className="lead">Nothing much open within a walk just now.</p>}
     <div className="acts"><button className="pill solid" onClick={() => setW(true)}>Walk with me</button><a className="pill" href="#/around">Everything here</a></div>{w && <Walk close={() => setW(false)} />}</section>;
 }
 /** The full list, by kind, for the page about where you are. */
 export function Real({ turn }: { turn?: number }) {
-  const h = useHere(), [g, setG] = useState(0), [w, setW] = useState(false), cats = GROUPS[g][1], l = useMemo(() => (!h.l || !h.at ? [] : cats ? around(h.l, h.at, h.t, h.tz, { cats, reach: 3000 }) : h.now), [h.l, h.at?.[0], h.at?.[1], g, h.now]);
+  const h = useHere(), [g, setG] = useState(0), [w, setW] = useState(false), cats = GROUPS[g][1], l = useMemo(() => (!h.l || !h.at ? [] : cats ? ((x) => (x.length ? x : around(h.l!, h.at!, h.t, h.tz, { cats, reach: 15000 })))(around(h.l, h.at, h.t, h.tz, { cats, reach: 3000 })) : h.now), [h.l, h.at?.[0], h.at?.[1], g, h.now]);
   useFollow(!!h.at && !!h.town && 'near');
-  if (!h.at || !h.town) return null; if (h.bad) return <p className="lead">The list of places didn’t load. Open Detour once with a connection.</p>; if (!h.l) return null;
-  return <section className="here"><h2>Within a walk</h2><Where h={h} /><Heads h={h} /><ul className="fresh" aria-label="How live this is"><li>Rain{h.wx ? `, ${ago(h.t - (h.wx.ha ?? h.wx.at))}` : ' not loaded yet'}</li><li>Flights{h.seen ? `, ${ago(h.t - h.seen)}` : ' not loaded yet'}</li></ul><div className="acts"><button className="pill solid" onClick={() => setW(true)}>Walk with me</button></div>
+  if (!h.at || !h.town) return null; if (h.bad) return <p className="lead">The list of places didn’t load. Open Detour once with a connection.</p>; if (!h.l) return <p className="lead">Looking around.</p>;
+  return <section className="here"><h2>{h.far ? 'Closest to you' : 'Within a walk'}</h2><Where h={h} /><Heads h={h} /><ul className="fresh" aria-label="How live this is"><li>Rain{h.wx ? `, ${ago(h.t - (h.wx.ha ?? h.wx.at))}` : ' not loaded yet'}</li><li>Flights{h.seen ? `, ${ago(h.t - h.seen)}` : ' not loaded yet'}</li></ul><div className="acts"><button className="pill solid" onClick={() => setW(true)}>Walk with me</button></div>
     <div className="chips" role="group" aria-label="What kind">{GROUPS.map(([n], i) => <button key={n} aria-pressed={g === i} onClick={() => setG(i)}>{n}</button>)}</div>
-    {l.length ? <ul>{l.map((x) => <Row key={x.s.id} x={x} h={h} face={turn} />)}</ul> : <p className="lead">{cats ? 'None on the map within 3 km.' : 'Nothing much open within a walk just now.'}</p>}
-    <p className="note">Places and hours from <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, as of 31 December. Hours can be wrong or missing. Tapping one opens your map app.</p>{w && <Walk close={() => setW(false)} />}</section>;
+    {l.length ? <ul>{l.map((x) => <Row key={x.s.id} x={x} h={h} face={turn} />)}</ul> : <p className="lead">{cats ? 'None on the map within 15 km.' : 'Nothing much open within a walk just now.'}</p>}
+    <p className="note">Places and hours from <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, as of 1 January. Hours can be wrong or missing. Tapping one opens your map app.</p>{w && <Walk close={() => setW(false)} />}</section>;
 }
 const side = (b: number, face?: number) => { if (face === undefined) return `to the ${WAY[Math.round(b / 45) % 8]}`; const a = ((b - face + 540) % 360) - 180; return Math.abs(a) < 30 ? 'straight ahead' : Math.abs(a) > 150 ? 'behind you' : a > 0 ? 'on your right' : 'on your left'; };
 /** Stays awake, follows every step, and points things out. The only way a web app can keep watching: it has to stay on screen. */
