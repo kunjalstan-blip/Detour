@@ -30,6 +30,7 @@ jobs:
     concurrency: { group: live, cancel-in-progress: false }
     env:
       TRIP: '${{ secrets.TRIP }}'
+      FRIEND: '${{ secrets.FRIEND }}' # optional: alerts for a friend's phone, one code per line
       AERO_KEY: '${{ secrets.AERO_KEY }}'
       VARIFLIGHT_KEY: '${{ secrets.VARIFLIGHT_KEY }}'
       TIMER: '${{ needs.pause.outputs.timer }}'

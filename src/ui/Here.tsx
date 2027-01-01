@@ -13,6 +13,7 @@ import { ago, dur, timeIn } from '../lib/clock';
 import { due } from '../lib/smart';
 import type { LL } from '../lib/geo';
 import type { CityId } from '../content/lines';
+import { isZh, tr } from '../i18n/tr';
 import { IDEAS } from '../content/ideas';
 
 export const FACE: Record<Cat, Sticker> = { coffee: 'cup', eat: 'bowl', sweet: 'bun', drink: 'glass', see: 'camera', view: 'view', temple: 'gate', green: 'tree', market: 'bag', water: 'wave', tea: 'cup', books: 'book', art: 'photos', metro: 'train', ferry: 'boat', wc: 'loo', help: 'cross', shop: 'bag' };
@@ -68,7 +69,7 @@ export function Walk({ close }: { close: () => void }) {
   useEffect(() => { const o = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; try { ctx.current = new AudioContext(); void ctx.current.resume(); } catch { /* silent */ } const key = (e: KeyboardEvent) => e.key === 'Escape' && close(); addEventListener('keydown', key); return () => { removeEventListener('keydown', key); document.documentElement.style.overflow = o; void ctx.current?.close(); speechSynthesis?.cancel(); }; }, []);
   useEffect(() => { if (sure) { const i = setTimeout(() => setS(false), 4000); return () => clearTimeout(i); } }, [sure]);
   const chime = () => { const c = ctx.current; if (!c) return; for (const [i, f] of [660, 880].entries()) { const o = c.createOscillator(), g = c.createGain(), s = c.currentTime + i * 0.14; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.12, s + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s + 0.5); o.connect(g).connect(c.destination); o.start(s); o.stop(s + 0.55); } };
-  const talk = (s: string) => { try { const u = new SpeechSynthesisUtterance(s); u.lang = 'en-AU'; u.rate = 1.02; speechSynthesis.speak(u); } catch { /* no voice */ } };
+  const talk = (s: string) => { try { const u = new SpeechSynthesisUtterance(tr(s)); u.lang = isZh() ? 'zh-CN' : 'en-AU'; u.rate = 1.02; speechSynthesis.speak(u); } catch { /* no voice */ } };
   useEffect(() => {
     if (!h.at || !h.l || h.acc > 120 || Date.now() - last.current < 40000) return; const at = h.at, fresh = (id: string) => !told.current.has(id);
     // Something on Detour's own list beats anything on the map.

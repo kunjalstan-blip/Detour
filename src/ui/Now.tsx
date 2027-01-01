@@ -1,3 +1,4 @@
+import { isZh } from '../i18n/tr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Deck, Driver, Fit, Icon, Pic, Wipe, calm, lift, useNow } from './bits';
 import { goTo, react, useStore, write } from './store';
@@ -46,7 +47,7 @@ export function Now() {
   return <main className="now">
     <header className="hero" ref={hero}><Slides list={night ? p.night : p.day} /><Opening city={city} key={city} />
       <div className="top"><p className="clock"><b>{timeIn(t, tz)}</b><span>{niceDate(date)}</span></p><a className="gear" href="#/setup" aria-label="Setup"><Icon k="gear" /></a></div>
-      <div className={`title t${p.hz.length}`}><Buddy w={138}>{say}</Buddy><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b><Fit>{title}</Fit><p><span>{before ? (days > 1 ? 'until the first flight' : 'You’re off') : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
+      <div className={`title t${p.hz.length}`}><Buddy w={138}>{say}</Buddy><b className={`hz n${p.hz.length}`} lang="zh" aria-hidden="true">{p.hz}</b>{isZh() && title === p.name ? <h1 className="hush">{title}</h1> : <Fit>{title}</Fit>}<p><span>{before ? (days > 1 ? 'until the first flight' : 'You’re off') : day?.title ?? ''}</span>{there && <span>{light}</span>}</p></div>
     </header>
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}

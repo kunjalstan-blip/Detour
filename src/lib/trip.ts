@@ -19,6 +19,8 @@ export interface Trip {
   /** Private pictures, as data. */
   pics?: Record<string, string>;
   items: Item[];
+  /** Your own words in Chinese: day titles, notes, what's good about a hotel. Kept with the trip, never in the app's code. */
+  tr?: Record<string, string>;
 }
 export const isTrip = (x: unknown): x is Trip => !!x && typeof x === 'object' && (x as Trip).v === 1 && Array.isArray((x as Trip).items) && Array.isArray((x as Trip).days);
 

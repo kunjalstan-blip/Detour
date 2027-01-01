@@ -1,5 +1,6 @@
 // Real places around you, to the metre. The list ships with the app, so looking around sends nothing anywhere.
 // Map data (c) OpenStreetMap contributors, ODbL.
+import { isZh } from '../i18n/tr';
 import { minsIn, dateIn } from './clock';
 import { bearing, type LL } from './geo';
 import { sun } from './sun';
@@ -11,7 +12,7 @@ const BOX: Record<Town, [number, number, number, number]> = { brisbane: [-27.75,
 export const townAt = (p: LL): Town | undefined => (Object.keys(BOX) as Town[]).find((k) => { const [s, w, n, e] = BOX[k]; return p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e; });
 export const zoneOf = (k: Town) => (k === 'brisbane' ? 'Australia/Brisbane' : k === 'sydney' ? 'Australia/Sydney' : 'Asia/Shanghai');
 interface File { k: Cat[]; p: [number, number, number, string, string?, string?, string?][] }
-export const unpack = (j: File): Spot[] => j.p.map(([a, b, c, n, zh, h, q]) => ({ id: `${a},${b},${c}`, at: [a / 1e5, b / 1e5], c: j.k[c], n, zh: zh || undefined, h: h || undefined, q: q || undefined }));
+export const unpack = (j: File): Spot[] => j.p.map(([a, b, c, n, zh, h, q]) => ({ id: `${a},${b},${c}`, at: [a / 1e5, b / 1e5], c: j.k[c], n: isZh() && zh ? zh : n, zh: isZh() ? undefined : zh || undefined, h: h || undefined, q: q || undefined }));
 const got = new Map<Town, Promise<Spot[]>>();
 export const spots = (k: Town, get: (u: string) => Promise<Response | undefined> = fetch): Promise<Spot[]> => { let p = got.get(k); if (!p) { p = get(`./near/${k}.json`).then(async (r) => { if (!r?.ok) throw new Error('no list'); return unpack((await r.json()) as File); }); p.catch(() => got.delete(k)); got.set(k, p); } return p; };
 /** Close enough for a walk, and quick for thousands of places. */

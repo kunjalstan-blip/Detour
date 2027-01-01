@@ -39,6 +39,8 @@ const A = {
   boat: <><path d="M5 28h38l-6 12H11z" fill={R} /><path d="M12 28v-9h20l5 9z" fill={W} /><path d="M20 19V8h7v11" fill={Y} /></>,
   loo: <><rect x="6" y="6" width="36" height="36" rx="8" fill={B} /><circle cx="17" cy="15" r="3" fill={W} /><circle cx="31" cy="15" r="3" fill={W} /><path d="M13 21h8v15h-8zM31 21l5 10h-3v5h-4v-5h-3z" fill={W} /></>,
   cross: <><rect x="6" y="6" width="36" height="36" rx="8" fill={W} /><path d="M20 13h8v7h7v8h-7v7h-8v-7h-7v-8h7z" fill={G} /></>,
+  share: <><rect x="5" y="10" width="18" height="32" rx="5" fill={B} /><rect x="26" y="6" width="18" height="32" rx="5" fill={P} /><path d="M14 26h20M29 20l6 6-6 6" fill="none" /></>,
+  talk: <><path d="M5 8h26a4 4 0 014 4v13a4 4 0 01-4 4H17l-8 8v-8H5z" fill={Y} /><path d="M12 14h13M18.500 11v3M23 14c-1 5-5 8-9 9M14.500 17c2 4 5 5.500 9 6" fill="none" strokeWidth="2.400" /><path d="M31 42l6-15 6 15M33 37h8" fill="none" /></>,
   walk: <><circle cx="26" cy="8" r="4.500" fill={Y} /><path d="M25 14l-7 5-3 8M25 14l3 9 8 4M25 14l-3 14-8 13M22 28l9 5 2 9" fill="none" strokeWidth="5" /></>,
   more: <><rect x="7" y="7" width="15" height="15" rx="5" fill={R} /><rect x="26" y="7" width="15" height="15" rx="5" fill={Y} /><rect x="7" y="26" width="15" height="15" rx="5" fill={G} /><rect x="26" y="26" width="15" height="15" rx="5" fill={B} /></>,
 } satisfies Record<string, ReactNode>;

@@ -38,7 +38,11 @@ async function main() {
   let { s, calls, aero } = await load(c);
   const env = (k: string) => process.env[k]?.trim() || undefined, A = env('AERO_KEY') ? new Aero(env('AERO_KEY')!, fetch, env('AERO_BASE')) : null, V = env('VARIFLIGHT_KEY') ? new Vari(env('VARIFLIGHT_KEY')!, fetch, env('VARI_BASE')) : null;
   const tried = (s.tried ??= {}), tried2 = (s.tried2 ??= {}), miss = (s.miss ??= {}), GAP = Number(process.env.GAP ?? 7000);
+  // Friends on the same trip: their own phones, the same alerts, for the flights they're on.
+  const pals = (process.env.FRIEND ?? '').split(/\s+/).filter(Boolean).flatMap((x) => { try { const g = JSON.parse(new TextDecoder().decode(un64(x))) as { guest?: number; s?: NonNullable<Code['s']>; f?: string[] }; return g.guest === 1 && /^https:\/\//.test(g.s?.endpoint ?? '') && Array.isArray(g.f) ? [{ s: g.s!, f: g.f, id: g.s!.endpoint.slice(-10) }] : []; } catch { console.log('::warning::One of the FRIEND codes isn’t complete. Ask for it again.'); return []; } });
+  const toPals = async (m: unknown, ttl: number, only?: string, who = pals) => { let n = 0; if (c.p) for (const g of who) { if ((s.gone ??= []).includes(g.id) || (only && !g.f.includes(only))) continue; const st = await send(g.s, m, { ...c.p, subject: 'https://github.com' }, ttl).catch(() => 0); if (st === 404 || st === 410) s.gone.push(g.id); else if (st === 200 || st === 201) n++; } return n; };
   const push = async (m: unknown, ttl: number) => { if (!c.s || !c.p) return 0; const st = await send(c.s, m, { ...c.p, subject: 'https://github.com' }, ttl).catch(() => 0); if (st === 404 || st === 410) c.s = null; return st; };
+  const both = async (m: unknown, ttl: number, f?: string) => { await push(m, ttl); await toPals(m, ttl, f || undefined); };
   const why = (e: unknown) => (/\b401\b/.test(String(e)) ? 'badkey' : /\b(402|403)\b|balance|余额/i.test(String(e)) ? 'spent' : 'fail');
   let errA: string | undefined, errV: string | undefined;
   const open4 = (w: Want) => Date.now() < w.arr + 12 * 3600000;
@@ -69,6 +73,8 @@ async function main() {
       const st = await push({ k: 'hello', e: s.err }, 3600); s.hello = mark; dirty = true;
       console.log(s.err ? `Set up, but: ${s.err}` : `Connected. ${s.test?.[2]} knows ${s.test?.[0]} of ${s.test?.[1]} flights.`, c.s ? `Test alert: ${st === 201 || st === 200 ? 'sent' : `failed (${st})`}` : 'Alerts are off.');
     }
+    // A friend's phone says hello once, the first time its code is here.
+    const fresh2 = pals.filter((g) => !(s.met ??= []).includes(g.id)); if (fresh2.length && c.p) { const n2 = await toPals({ k: 'hello', e: s.err }, 3600, undefined, fresh2); s.met!.push(...fresh2.map((g) => g.id)); dirty = true; console.log(`Friends’ phones: ${n2} of ${fresh2.length} test alerts sent.`); }
     // It answers but has none of the flights: too early, or a format we can't read? Ask once about someone else's, then try ours again.
     if (V && !errV && s.probed !== 2 && s.test?.[2] === 'VariFlight' && !s.test[0]) {
       s.probed = 2; dirty = true; const n0 = V.calls; let good = false;
@@ -84,8 +90,8 @@ async function main() {
     if (dirty || msgs.length || s.err !== old || now - (s.at ?? 0) > 80 * MIN) { s.at = now; await store(c, s, calls, aero); } // remember first, so a crash can't send twice
     for (const m of msgs) {
       // A wake-up brings the forecast and the flight nearest in time, in case the phone hasn't been opened for a while. The phone chooses what to say.
-      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; await push({ k: 'now', l, wx: s.wx && { at: s.wx.at, h: s.wx.h, ha: s.wx.ha, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000); continue; }
-      const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await push({ ...m, l }, 7200);
+      if (m.k === 'now') { const near = c.f.map((w) => s.live[w.key]).filter((x) => x && Math.abs((x.in ?? 0) - now) < 6 * 3600000).sort((a, b) => Math.abs(a.in! - now) - Math.abs(b.in! - now))[0], l = { ...(s.live[m.f] ?? near) }, day = new Date(now + 8 * 3600000).toISOString().slice(0, 10); delete l.route; await both({ k: 'now', l, wx: s.wx && { at: s.wx.at, h: s.wx.h, ha: s.wx.ha, c: Object.fromEntries(Object.entries(s.wx.c).map(([k, d]) => [k, d!.filter((x) => x[0] >= day).slice(0, 4)])) } }, 3000, m.f); continue; }
+      const l = { ...s.live[m.f] }; if (JSON.stringify(l).length > 2600) delete l.route; await both({ ...m, l }, 7200, m.f);
     }
     console.log(`Checked. ${n} looked up, ${msgs.length} alerts. So far: ${aero} FlightAware this month, ${calls} VariFlight.`);
     // Stay awake while something is close. Otherwise the next run, half an hour from now, picks it up.

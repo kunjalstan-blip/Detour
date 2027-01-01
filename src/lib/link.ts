@@ -1,11 +1,11 @@
 // The link to your own GitHub repository, which looks flights up. The phone makes the keys; only the phone can read the answers.
 import * as db from './db';
-import { myFlights, type Trip } from './trip';
+import { myFlights, type Item, type Trip } from './trip';
 import { keyOf, type Live } from './flight';
 import type { Nudge } from './nudges';
 import type { Code, State } from '../../live/decide';
 
-export interface Link { k: string; p: { pub: string; priv: string }; s: Code['s']; copied?: string }
+export interface Link { k: string; p: { pub: string; priv: string }; s: Code['s']; copied?: string; /** This phone reads the answers of a friend's setup. It can't change it. */ guest?: true }
 export const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export const un64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 /** Where this copy is hosted. Works for any fork: owner.github.io/repo. */
@@ -32,8 +32,20 @@ export function code(l: Link, t: Trip, n: Nudge[]) {
   const c: Code = { v: 2, k: l.k, f: myFlights(t).filter((f) => f.track !== false).map((f) => ({ key: keyOf(f), no: f.no, on: f.date, from: f.from.code, to: f.to.code, dep: f.dep ? Date.parse(f.dep) : undefined, arr: Date.parse(f.arr), alert: !f.whose, tz: f.from.tz, tz2: f.to.tz })), q: { sleep: t.sleep, wake: t.wake, bed: t.bed }, r, s: l.s, p: l.s ? l.p : null };
   return b64(new TextEncoder().encode(JSON.stringify(c)));
 }
+/** What a friend's phone needs: the trip, and the key to read the same live answers. Never the keys that send alerts, and nothing you've made in the book. */
+export interface Share { detour: 'share'; v: 1; trip: Trip; live?: { k: string; pub: string } }
+export const isShare = (x: unknown): x is Share => !!x && typeof x === 'object' && (x as Share).detour === 'share' && !!(x as Share).trip;
+export function share(t: Trip, l: Link | undefined, keep: { ids: string[]; refs: boolean; notes: boolean }): Share {
+  const items = t.items.filter((i) => keep.ids.includes(i.id)).map((i) => { const o = { ...i } as Item & { ref?: string; seat?: string; note?: string }; if (!keep.refs) { delete o.ref; delete o.seat; } if (!keep.notes) delete o.note; return o; });
+  const used = JSON.stringify([items, t.days]), words = t.tr && Object.fromEntries(Object.entries(t.tr).filter(([en]) => used.includes(JSON.stringify(en).slice(1, -1))));
+  return { detour: 'share', v: 1, trip: { ...t, items, tr: words }, live: l?.copied && !l.guest ? { k: l.k, pub: l.p.pub } : undefined };
+}
+/** On the friend's phone: read the same answers. Alerts are asked for separately. */
+export async function join(x: Share) { const had = await load(); if (!x.live || (had && !had.guest)) return; const same = had?.p.pub === x.live.pub; await save({ k: x.live.k, p: { pub: x.live.pub, priv: '' }, s: same ? had!.s : null, guest: true, copied: 'guest' }); }
+/** What a friend sends back so the alerts reach them too: where to send, when they sleep, and which flights they have. */
+export const guestCode = (l: Link, t: Trip) => b64(new TextEncoder().encode(JSON.stringify({ v: 2, guest: 1, s: l.s, f: myFlights(t).filter((f) => !f.whose).map(keyOf) })));
 /** Changes only when the copied code would no longer do its job. */
-export const sig = (l: Link, t: Trip) => `2|${l.k.slice(0, 6)}|${l.s?.endpoint.slice(-24) ?? ''}|${myFlights(t).map((f) => `${keyOf(f)}${f.dep ?? f.arr}`).join()}`;
+export const sig = (l: Link, t: Trip) => l.guest ? 'guest' : `2|${l.k.slice(0, 6)}|${l.s?.endpoint.slice(-24) ?? ''}|${myFlights(t).map((f) => `${keyOf(f)}${f.dep ?? f.arr}`).join()}`;
 export async function unseal(k: string, b: Uint8Array): Promise<State> {
   const key = await crypto.subtle.importKey('raw', un64(k), 'AES-GCM', false, ['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))) as State;

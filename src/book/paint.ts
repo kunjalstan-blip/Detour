@@ -1,4 +1,5 @@
 // One painter for the phone, the film and the printer. A page is 1000 units across; bleed runs outside that.
+import { tr } from '../i18n/tr';
 import { PLACE, type CityId } from '../content/lines';
 import { at, elephant, face, footprints, HAND, HZ, postmark, rnd, stamp, tape, TYPE, type C2 } from './art';
 import type { Page } from './pages';
@@ -7,7 +8,9 @@ import type { Photo } from '../lib/photos';
 export type Img = CanvasImageSource & { width: number; height: number };
 export const PAPER = '#fbfbf9', INK = '#1d2126';
 export const cover = (g: C2, im: Img, x: number, y: number, w: number, h: number, zoom = 1, fx = 0.5, fy = 0.45) => { const k = Math.max(w / im.width, h / im.height) * zoom, sw = w / k, sh = h / k; g.drawImage(im, (im.width - sw) * fx, (im.height - sh) * fy, sw, sh, x, y, w, h); };
-export function lines(g: C2, s: string, w: number): string[] { const out: string[] = []; let l = ''; for (const q of s.split(/\s+/)) { const t = l ? `${l} ${q}` : q; if (g.measureText(t).width > w && l) { out.push(l); l = q; } else l = t; } if (l) out.push(l); return out; }
+/** Chinese breaks anywhere, except before closing marks and inside a number or a Latin word. */
+function cjk(g: C2, s: string, w: number): string[] { const out: string[] = []; let l = ''; for (const q of s.match(/[A-Za-z0-9.,:%°¥’'&+-]+|[\s\S]/g) ?? []) { if (l && !/[，。！？、：；）》”]/.test(q) && g.measureText(l + q).width > w) { out.push(l.trim()); l = q.trim(); } else l += q; } if (l.trim()) out.push(l.trim()); return out; }
+export function lines(g: C2, s: string, w: number): string[] { s = tr(s); if (/[\u4e00-\u9fff]/.test(s)) return cjk(g, s, w); const out: string[] = []; let l = ''; for (const q of s.split(/\s+/)) { const t = l ? `${l} ${q}` : q; if (g.measureText(t).width > w && l) { out.push(l); l = q; } else l = t; } if (l) out.push(l); return out; }
 /** The biggest size that fits a box, wrapped. */
 export function fit(g: C2, s: string, w: number, h: number, max: number, font: (n: number) => string, lead = 1.02, min = 18) { let n = max, l: string[] = []; for (; n > min; n *= 0.95) { g.font = font(n); l = lines(g, s, w); if (l.length * n * lead <= h && l.every((q) => g.measureText(q).width <= w)) break; } g.font = font(n); return { n, l: lines(g, s, w), lead: n * lead }; }
 const put = (g: C2, f: ReturnType<typeof fit>, x: number, y: number) => { f.l.forEach((s, i) => g.fillText(s, x, y + i * f.lead)); return y + f.l.length * f.lead; };

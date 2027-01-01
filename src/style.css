@@ -209,3 +209,12 @@ dl { margin-top: 22px; } dl > div { display: grid; grid-template-columns: 104px 
 
 /* Untouched for a while: nothing moves for fun. */
 .rest *, .rest *::before, .rest *::after { animation-play-state: paused !important; } .walk { background: #000; }
+
+/* Language, and handing the trip on. */
+.lingo { display: inline-flex; gap: 4px; padding: 5px; border-radius: 99px; border: 3px solid currentColor; margin-top: 12px; } .lingo button { min-height: 46px; padding: 0 24px; border-radius: 99px; font-size: 18px; font-weight: 720; } .lingo button[aria-pressed='true'] { background: var(--pop); color: var(--popink); } .welcome .lingo { margin-top: 20px; }
+.bring { display: grid; gap: 12px; justify-items: start; } .bring .wide { width: 100%; } .bring textarea { width: 100%; } .bring > label:not(.pill) { width: 100%; display: grid; gap: 6px; }
+.steps .ticks { list-style: none; padding: 0; margin: 10px 0 14px; } .steps .ticks li { padding: 0; border: 0; counter-increment: none; } .steps .ticks li::before { content: none; } .ticks label { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; min-height: 50px; } .ticks input { width: 26px; height: 26px; accent-color: var(--pop); } .ticks b { font-size: 17px; } .ticks small { font-size: 14px; opacity: .8; }
+:lang(zh-Hans) { --zhline: 1.5; } html:lang(zh-Hans) body { line-break: strict; } html:lang(zh-Hans) :is(h1, h2, h3, b) { letter-spacing: 0; }
+/* The big Chinese name already says it. */
+html:lang(zh-Hans) .one .text > .zh { display: none; } html:lang(zh-Hans) .cities b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } html:lang(zh-Hans) .outside .mine b::after { content: '你这一侧'; }
+.welcome .lingo button[aria-pressed='true'] { background: #fff; color: #000; }

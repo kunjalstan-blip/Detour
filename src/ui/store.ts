@@ -4,6 +4,8 @@ import { follow as followFlights, isTrip, span, type Flight, type Trip } from '.
 import { riding, touched } from '../lib/ride';
 import { follower, type Need } from '../lib/follow';
 import { idle } from '../lib/rest';
+import { tripWords } from '../i18n/names';
+import { add as addWords, isZh, type Lang } from '../i18n/tr';
 import { useEffect } from 'react';
 import { airborne, depTime, keyOf, liftoff, type Live, type Fix } from '../lib/flight';
 import { calendar, plan } from '../lib/nudges';
@@ -27,7 +29,7 @@ export interface Diary {
   took: Record<string, number>; landed: Record<string, number>; ready: Record<string, number>;
   fixes: Record<string, Fix>; track: Record<string, [number, number, number][]>;
   /** Suggestions waved away, and when. Location switched on. How many hellos today. */
-  no?: Record<string, number>; loc?: boolean; /** Extra battery saving: no 3D, and half as many looks at the GPS. */ saver?: boolean; moments?: Moment[]; book?: Notes['book']; hello?: { day: string; ids: string[] };
+  no?: Record<string, number>; loc?: boolean; /** Extra battery saving: no 3D, and half as many looks at the GPS. */ saver?: boolean; lang?: 'en' | 'zh'; moments?: Moment[]; book?: Notes['book']; hello?: { day: string; ids: string[] };
   /** Where the phone was while the app was open, by day. Kept only here, for the map of each day. */ trail?: Record<string, [number, number, number][]>; learn?: Learnt;
 }
 const empty = (): Diary => ({ want: {}, been: {}, nights: {}, took: {}, landed: {}, ready: {}, fixes: {}, track: {} });
@@ -96,7 +98,17 @@ export function react(k: keyof typeof REACT) { say(pick(REACT[k])); buzz(); }
 /** iPhones only give web apps a tick through a real switch; elsewhere, vibrate. */
 export function buzz() { try { if (navigator.vibrate) { navigator.vibrate(12); return; } document.getElementById('tick')?.click(); } catch { /* no haptics here */ } }
 
-export async function setTrip(t: Trip) { ownPics(t.pics); set({ trip: t }); await save('trip', t); await pack(); }
+/** Any file Detour makes: a trip, a trip from a friend, or the Chinese words for the one you have. Says what it was. */
+export async function loadFile(text: string): Promise<'trip' | 'share' | 'words'> {
+  const j = JSON.parse(text) as unknown;
+  if (link.isShare(j) && isTrip(j.trip)) { await link.join(j); await setTrip(j.trip); void refresh(); return 'share'; }
+  if (isTrip(j)) { await setTrip({ ...j, tr: j.tr ?? s.trip?.tr }); return 'trip'; }
+  const w = (j as { detour?: string; tr?: Record<string, string> } | null); if (w?.detour === 'words' && w.tr && s.trip) { await setTrip({ ...s.trip, tr: { ...s.trip.tr, ...w.tr } }); return 'words'; }
+  throw new Error('not one of ours');
+}
+/** Changing language starts the app again, in that language. */
+export async function speak(l: Lang) { try { localStorage.setItem('lang', l); } catch { /* until next time */ } if (s.ready && !isRehearsing()) { const d = { ...s.d, lang: l }; set({ d }); await save('diary', d); } location.reload(); }
+export async function setTrip(t: Trip) { ownPics(t.pics); addWords(tripWords(t)); set({ trip: t }); await save('trip', t); await pack(); }
 /** The words for alerts, kept where the service worker can find them. */
 const pack = () => s.trip && save('pack', { lines: LIVE, names: Object.fromEntries(s.trip.items.flatMap((i) => (i.kind === 'flight' ? [[`${i.icao}|${i.date}`, { no: i.no, u: `#/go/${i.id}` }]] : []))) });
 /** A flight moved: you say so, and everything that depends on it follows. Kept beside the ticket times, which stay as they were. */
@@ -117,6 +129,7 @@ const reread = async () => { const o = await db.get<{ live: Record<string, Live>
 export async function boot(pv?: Preview | null) {
   try {
     const [trip, diary, live] = await Promise.all([db.get<Trip>('kv', 'trip'), db.get<Diary>('kv', 'diary'), db.get<{ live: Record<string, Live>; seen?: number; wx?: Forecast }>('kv', 'live')]);
+    if (isTrip(trip)) addWords(tripWords(trip));
     set({ trip: isTrip(trip) ? trip : null, d: __PV__ ? { ...empty(), ...diary } : mirrored({ ...empty(), ...diary }), live: live?.live ?? {}, seen: live?.seen ?? 0, wx: live?.wx });
     void navigator.storage?.persist?.();
   } catch { set({ safe: false }); }

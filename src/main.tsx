@@ -2,8 +2,14 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import { App } from './ui/App';
 import { boot, say } from './ui/store';
-createRoot(document.getElementById('root')!).render(<App />);
-void boot(__PV__);
+import { add, lang, start } from './i18n/tr';
+import { names, onCanvas } from './i18n/names';
+// The Chinese words are only loaded when they're wanted.
+void (async () => {
+  if (lang() === 'zh') try { const m = await import('./i18n/zh'); start(m.default); add(names()); onCanvas(); document.documentElement.lang = 'zh-Hans'; } catch { /* English, then */ }
+  createRoot(document.getElementById('root')!).render(<App />);
+  void boot(__PV__);
+})();
 if (!import.meta.env.DEV && !import.meta.env.VITE_PREVIEW && 'serviceWorker' in navigator) {
   // A new version takes over quietly if you've only just opened the app; otherwise it waits to be asked.
   const had = !!navigator.serviceWorker.controller, at = Date.now(); let used = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { used = true; }, { once: true });

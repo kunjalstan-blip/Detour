@@ -2,6 +2,7 @@ import { NUDGE, fill, pick, type NudgeKind } from '../content/lines';
 import { dateIn, minsIn, zoned } from './clock';
 import { type Trip, myFlights, trains, stays, lastDay } from './trip';
 import { idea } from '../content/ideas';
+import { tr } from '../i18n/tr';
 
 /** `at` is when to say it; `f`/`off` tie it to a flight. */
 export interface Nudge { id: string; at: number; f?: string; off?: number; kind: NudgeKind; body: string; day: string; tz: string; rank: number; url: string }
@@ -16,7 +17,7 @@ export function plan(t: Trip, skipBefore = 0, moved: Record<string, { out?: numb
   const say = (k: NudgeKind, v: Record<string, string>) => fill(pick(NUDGE[k], seed++), v);
   for (const d of t.days) {
     const tz = d.tz ?? t.tz, c: Nudge[] = [];
-    const add = (kind: NudgeKind, at: number, rank: number, v: Record<string, string> = {}, x: Partial<Nudge> = {}) => c.push({ id: `${d.date}-${kind}-${c.length}`, at, kind, rank, day: d.date, tz, body: say(kind, v), url: '#/', ...x });
+    const add = (kind: NudgeKind, at: number, rank: number, v: Record<string, string> = {}, x: Partial<Nudge> = {}) => c.push({ id: `${d.date}-${kind}-${c.length}`, at, kind, rank, day: d.date, tz, body: tr(say(kind, v)), url: '#/', ...x });
     for (const f of myFlights(t)) {
       if (f.date !== d.date || !f.dep || f.whose) continue;
       const key = `${f.icao}|${f.date}`, dep = moved[key]?.out ?? Date.parse(f.dep);
