@@ -4,7 +4,7 @@ export const frag = /* glsl */ `
 precision highp float; precision highp sampler2DArray; precision highp sampler3D;
 in vec2 q; out vec4 o;
 uniform sampler2D day, night, cloud; uniform sampler2DArray days, nights; uniform sampler3D noise;
-uniform vec4 box[11]; uniform vec3 C, X, Y, Z, S; uniform float c0, H, tanY, asp, shift, T, windowed, ready, exposure;
+uniform vec4 box[11]; uniform int nb; uniform vec3 C, X, Y, Z, S; uniform float c0, H, tanY, asp, shift, T, windowed, ready, exposure;
 const float R = 6371., PI = 3.14159265;
 const vec3 bR = vec3(5.8e-3, 13.5e-3, 33.1e-3); const float bM = 3.2e-3, HR = 8., HM = 1.3;
 float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -22,7 +22,7 @@ vec3 ground(vec2 ll, vec2 dx, vec2 dy){
 }
 float lights(vec2 ll, vec2 dx, vec2 dy){
   float c = textureGrad(night, vec2(ll.x / 360. + .5, .5 - ll.y / 180.), dx / vec2(360., -180.), dy / vec2(360., -180.)).r;
-  if (ready > .5) for (int i = 0; i < 6; i++) { vec4 b = box[i]; vec2 s = vec2(b.z - b.x, b.w - b.y), u = vec2(ll.x - b.x, b.w - ll.y) / s; if (u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.) c = mix(c, textureGrad(nights, vec3(u, float(i)), dx / vec2(s.x, -s.y), dy / vec2(s.x, -s.y)).r, edge(u)); }
+  if (ready > .5) for (int i = 0; i < nb; i++) { vec4 b = box[i]; vec2 s = vec2(b.z - b.x, b.w - b.y), u = vec2(ll.x - b.x, b.w - ll.y) / s; if (u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.) c = mix(c, textureGrad(nights, vec3(u, float(i)), dx / vec2(s.x, -s.y), dy / vec2(s.x, -s.y)).r, edge(u)); }
   return c;
 }
 float fbm(vec3 p){ return texture(noise, p).r * .56 + texture(noise, p * 2.13).r * .28 + texture(noise, p * 4.37).r * .16; }

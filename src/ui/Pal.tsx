@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CityId } from '../content/lines';
 import { calm } from './bits';
+import { resting } from '../lib/rest';
 import { Art, type Sticker } from './Stickers';
 const INK = '#231d3b', SKIN = '#b7c5f2', SHADE = '#9dafe6', PINK = '#ffb3c6', TRUNK = 'M100 98 C99 124 98 142 112 149 C127 156 141 147 139 131';
 /** What it wears, borrowed from wherever you are. */
@@ -17,7 +18,7 @@ function Wear({ c }: { c?: CityId }) {
 const HABITS = ['blink', 'blink', 'flap', 'blink', 'wag', 'tilt'];
 function useHabit(nap?: boolean) {
   const [h, set] = useState('');
-  useEffect(() => { if (calm()) return; let a = 0, b = 0; const next = () => { a = window.setTimeout(() => { if (!document.hidden) { set(nap ? 'snore' : HABITS[Math.floor(Math.random() * HABITS.length)]); b = window.setTimeout(() => set(''), nap ? 2400 : 1000); } next(); }, 3600 + Math.random() * 3400); }; next(); return () => { clearTimeout(a); clearTimeout(b); }; }, [nap]);
+  useEffect(() => { if (calm()) return; let a = 0, b = 0; const next = () => { a = window.setTimeout(() => { if (!document.hidden && !resting()) { set(nap ? 'snore' : HABITS[Math.floor(Math.random() * HABITS.length)]); b = window.setTimeout(() => set(''), nap ? 2400 : 1000); } next(); }, 3600 + Math.random() * 3400); }; next(); return () => { clearTimeout(a); clearTimeout(b); }; }, [nap]);
   return h;
 }
 /** Detour itself: small, round, and always about to suggest something. */

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useAround } from './Around';
 import { Art, type Sticker } from './Stickers';
 import { Pal } from './Pal';
-import { buzz, locateMe, useStore } from './store';
+import { buzz, locateMe, useFollow, useStore } from './store';
+import { idle } from '../lib/rest';
 import { useNow } from './bits';
 import { GROUPS, around, metres, say, spots, standing, townAt, walk, zoneOf, type Cat, type Near, type Spot } from '../lib/spot';
 import { rainNow } from '../lib/can';
@@ -41,6 +42,7 @@ const Ask = () => <section className="here"><div className="ask"><h2>What’s ri
 /** On the first screen: the best few things within a walk of this exact spot. */
 export function RightHere() {
   const h = useHere(), { d } = useStore(), trip = h.T.days.some((x) => x.date === new Intl.DateTimeFormat('en-CA', { timeZone: x.tz ?? h.T.tz }).format(h.t)), flying = (h.here?.kmh ?? 0) > 60, [w, setW] = useState(false);
+  useFollow(!!d.loc && !!h.town && !flying && 'near');
   if (!d.loc && !h.at) return trip && h.city === 'home' ? <Ask /> : null; if (!h.at || !h.l || flying || h.acc > 800 || (!h.now.length && !h.place)) return null;
   return <section className="here"><h2>Right around you</h2><Where h={h} /><Heads h={h} />{h.now.length ? <ul>{h.now.slice(0, 4).map((x) => <Row key={x.s.id} x={x} h={h} />)}</ul> : <p className="lead">Nothing much open within a walk just now.</p>}
     <div className="acts"><button className="pill solid" onClick={() => setW(true)}>Walk with me</button><a className="pill" href="#/around">Everything here</a></div>{w && <Walk close={() => setW(false)} />}</section>;
@@ -48,6 +50,7 @@ export function RightHere() {
 /** The full list, by kind, for the page about where you are. */
 export function Real({ turn }: { turn?: number }) {
   const h = useHere(), [g, setG] = useState(0), [w, setW] = useState(false), cats = GROUPS[g][1], l = useMemo(() => (!h.l || !h.at ? [] : cats ? around(h.l, h.at, h.t, h.tz, { cats, reach: 3000 }) : h.now), [h.l, h.at?.[0], h.at?.[1], g, h.now]);
+  useFollow(!!h.at && !!h.town && 'near');
   if (!h.at || !h.town) return null; if (h.bad) return <p className="lead">The list of places didn’t load. Open Detour once with a connection.</p>; if (!h.l) return null;
   return <section className="here"><h2>Within a walk</h2><Where h={h} /><Heads h={h} /><ul className="fresh" aria-label="How live this is"><li>Rain{h.wx ? `, ${ago(h.t - (h.wx.ha ?? h.wx.at))}` : ' not loaded yet'}</li><li>Flights{h.seen ? `, ${ago(h.t - h.seen)}` : ' not loaded yet'}</li></ul><div className="acts"><button className="pill solid" onClick={() => setW(true)}>Walk with me</button></div>
     <div className="chips" role="group" aria-label="What kind">{GROUPS.map(([n], i) => <button key={n} aria-pressed={g === i} onClick={() => setG(i)}>{n}</button>)}</div>
@@ -58,7 +61,11 @@ const side = (b: number, face?: number) => { if (face === undefined) return `to 
 /** Stays awake, follows every step, and points things out. The only way a web app can keep watching: it has to stay on screen. */
 export function Walk({ close }: { close: () => void }) {
   const h = useHere(), t = useNow(5000), told = useRef(new Map<string, number>()), last = useRef(0), [voice, setV] = useState(false), [up, setU] = useState<{ n: string; m: string; note: string; b: number; at: LL; c: Cat } | null>(null), [sure, setS] = useState(false), ctx = useRef<AudioContext>(undefined), [awake, setA] = useState(true);
-  useEffect(() => { let lock: { release(): Promise<void> } | undefined, gone = false; const nav = navigator as Navigator & { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }, ask = () => { if (document.hidden) return; if (!nav.wakeLock) { setA(false); return; } nav.wakeLock.request('screen').then((x) => { if (gone) void x.release(); else { lock = x; setA(true); } }).catch(() => setA(false)); }; ask(); document.addEventListener('visibilitychange', ask); const o = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; try { ctx.current = new AudioContext(); void ctx.current.resume(); } catch { /* silent */ } const key = (e: KeyboardEvent) => e.key === 'Escape' && close(); addEventListener('keydown', key); return () => { gone = true; removeEventListener('keydown', key); document.removeEventListener('visibilitychange', ask); void lock?.release(); document.documentElement.style.overflow = o; void ctx.current?.close(); speechSynthesis?.cancel(); }; }, []);
+  // Nobody walking and nobody touching for five minutes? Then let the screen sleep.
+  const spot = useRef<{ at?: LL; t: number }>({ t: Date.now() }); if (h.at && (!spot.current.at || metres(spot.current.at, h.at) > 40)) spot.current = { at: h.at, t: Date.now() };
+  const parked = Date.now() - spot.current.t > 5 * 60000 && idle() > 5 * 60000; useFollow(parked ? 'near' : 'walk');
+  useEffect(() => { if (parked) return; let lock: { release(): Promise<void> } | undefined, gone = false; const nav = navigator as Navigator & { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }, ask = () => { if (document.hidden) return; if (!nav.wakeLock) { setA(false); return; } nav.wakeLock.request('screen').then((x) => { if (gone) void x.release(); else { lock = x; setA(true); } }).catch(() => setA(false)); }; ask(); document.addEventListener('visibilitychange', ask); return () => { gone = true; document.removeEventListener('visibilitychange', ask); void lock?.release(); }; }, [parked]);
+  useEffect(() => { const o = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; try { ctx.current = new AudioContext(); void ctx.current.resume(); } catch { /* silent */ } const key = (e: KeyboardEvent) => e.key === 'Escape' && close(); addEventListener('keydown', key); return () => { removeEventListener('keydown', key); document.documentElement.style.overflow = o; void ctx.current?.close(); speechSynthesis?.cancel(); }; }, []);
   useEffect(() => { if (sure) { const i = setTimeout(() => setS(false), 4000); return () => clearTimeout(i); } }, [sure]);
   const chime = () => { const c = ctx.current; if (!c) return; for (const [i, f] of [660, 880].entries()) { const o = c.createOscillator(), g = c.createGain(), s = c.currentTime + i * 0.14; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.12, s + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s + 0.5); o.connect(g).connect(c.destination); o.start(s); o.stop(s + 0.55); } };
   const talk = (s: string) => { try { const u = new SpeechSynthesisUtterance(s); u.lang = 'en-AU'; u.rate = 1.02; speechSynthesis.speak(u); } catch { /* no voice */ } };
@@ -73,5 +80,5 @@ export function Walk({ close }: { close: () => void }) {
   const d = up && h.at ? metres(h.at, up.at) : 0, b = up && h.at ? (Math.atan2((up.at[1] - h.at[1]) * Math.cos((h.at[0] * Math.PI) / 180), up.at[0] - h.at[0]) * 180) / Math.PI + 360 : 0;
   return createPortal(<div className="walk" role="dialog" aria-modal="true" aria-label="Walking with you"><div className="mid"><Pal w={150} hold="compass" happy={!!up} />
     {up ? <div role="status"><h2>{up.n}</h2><p className="big">{say(d, h.acc) !== 'Right here' && <Arrow b={b % 360} face={h.course} />}{say(d, h.acc)}</p><p>{side(b % 360, h.course)[0].toUpperCase() + side(b % 360, h.course).slice(1)}. {up.note}.</p></div> : <div role="status"><h2>Off we go</h2><p>{h.at ? 'I’ll speak up when something good is close.' : 'Finding you.'}</p></div>}</div>
-    <div className="foot">{h.at && <Where h={h} />}{!awake && <p className="note">The screen may switch off. Low Power Mode does that, so turn it off while we walk.</p>}<div className="acts"><button className="pill" aria-pressed={voice} onClick={() => { if (!voice) talk('I’ll tell you what I see.'); setV(!voice); }}>{voice ? 'Voice on' : 'Say it out loud'}</button><button className="pill solid" onClick={() => (sure ? close() : setS(true))}>{sure ? 'Yes, finish' : 'Finish'}</button></div><p className="note">Keep this open. It’s dark to save battery.</p></div></div>, document.body);
+    <div className="foot">{h.at && <Where h={h} />}{!awake && <p className="note">The screen may switch off. Low Power Mode does that, so turn it off while we walk.</p>}<div className="acts"><button className="pill" aria-pressed={voice} onClick={() => { if (!voice) talk('I’ll tell you what I see.'); setV(!voice); }}>{voice ? 'Voice on' : 'Say it out loud'}</button><button className="pill solid" onClick={() => (sure ? close() : setS(true))}>{sure ? 'Yes, finish' : 'Finish'}</button></div><p className="note">{parked ? 'You’ve stopped, so the screen can sleep. Touch it to carry on.' : 'Keep this open. It’s dark to save battery, and it lets the screen sleep if you stop for five minutes.'}</p></div></div>, document.body);
 }

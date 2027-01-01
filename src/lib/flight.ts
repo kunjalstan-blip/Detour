@@ -32,36 +32,44 @@ export function airTime(f: Flight, l?: Live) {
 export type Phase = 'before' | 'boarding' | 'waiting' | 'air' | 'landed';
 export interface Where { phase: Phase; source: 'GPS' | 'Estimated' | 'Live' | null; f: number; p: LL; brg: number; left?: number; eta?: number; kmh?: number; alt?: number; off?: number; fixAge?: number }
 
+/** In the air, going by the phone alone: fast, or already a long way along the route. */
+export function airborne(f: Flight, fix: Fix, l?: Live): boolean {
+  const dep = depTime(f, l), v = fix.kmh, at: LL = [fix.lat, fix.lon]; if (!dep || fix.acc > 20000 || fix.t < Math.min(dep, Date.parse(f.dep ?? '') || dep) - 30 * 60000 || fix.t > arrTime(f, l) + 4 * 3600000) return false;
+  const r = route(f, l); if (project(r, at).off > 700) return false; if ((v ?? 0) > 250) return true;
+  return (v === undefined || v > 150) && km(at, r[0]) > 90 && km(at, r[r.length - 1]) > 25 && fix.t > dep;
+}
+/** Roughly when the wheels left the ground, worked back from how far it has come. */
+export const liftoff = (f: Flight, fix: Fix, l?: Live) => Math.round(Math.max((f.dep ? Date.parse(f.dep) : 0) - 20 * 60000, Math.min(fix.t - 60000, fix.t - (km([f.from.lat, f.from.lon], [fix.lat, fix.lon]) / 720) * 3600000 - 4 * 60000)));
+
 /**
  * Where the plane is. GPS wins whenever there's a recent believable fix.
- * Otherwise: time since the ACTUAL takeoff along the planned route, and it says so.
+ * Otherwise: on from the last fix, or time since the ACTUAL takeoff, along the planned route. And it says so.
+ * One believable fix in the air settles it: from then on the flight never goes back to waiting at the gate.
  */
 export function locate(f: Flight, l: Live | undefined, took: number | undefined, fix: Fix | undefined, t: number, landedTap?: number): Where {
   const r = route(f, l), start = { p: r[0], brg: along(r, 0.001).brg };
-  const dep = depTime(f, l), air = airTime(f, l), off = l?.offAct ?? took;
+  const dep = depTime(f, l), air = airTime(f, l), up = fix && fix.t <= t + 60000 && airborne(f, fix, l) ? fix : undefined, off = l?.offAct ?? took ?? (up && liftoff(f, up, l));
   const landed = l?.onAct ?? l?.inAct ?? landedTap;
   if (landed && t >= landed) return { phase: 'landed', source: null, f: 1, ...along(r, 1), off };
   if (!off) {
-    const moving = fix && t - fix.t < 180000 && (fix.kmh ?? 0) > 250 && project(r, [fix.lat, fix.lon]).off < 700;
-    if (moving) return gps(r, fix!, t, undefined, air);
     if (!dep) return { phase: 'before', source: null, f: 0, ...start };
     if (t < dep - 45 * 60000) return { phase: 'before', source: null, f: 0, ...start, eta: arrTime(f, l) };
     return { phase: t < dep ? 'boarding' : 'waiting', source: null, f: 0, ...start, eta: arrTime(f, l) };
   }
-  if (fix && t - fix.t < 180000 && fix.acc < 20000 && fix.t >= off - 60000 && project(r, [fix.lat, fix.lon]).off < 700) return gps(r, fix, t, off, air);
-  // Estimate. If GPS gave us a position earlier in this flight, carry on from there.
-  const on = l?.on && l?.offAct ? l.on : off + air;
-  let fr: number;
-  if (fix && fix.t > off && project(r, [fix.lat, fix.lon]).off < 700 && fix.t < t) {
-    const f0 = project(r, [fix.lat, fix.lon]).f, end = Math.max(on, fix.t + (1 - f0) * air * 0.9);
-    fr = f0 + (1 - f0) * Math.min(1, (t - fix.t) / Math.max(1, end - fix.t));
-  } else fr = ease((t - off) / Math.max(1, on - off));
+  const good = fix && fix.acc < 20000 && fix.t >= off - 60000 && fix.t <= t + 60000 && project(r, [fix.lat, fix.lon]).off < 700 ? fix : undefined;
+  if (good && t - good.t < 180000) return gps(r, good, t, off, air);
+  // Estimate. If GPS gave us a position earlier in this flight, carry on from there at the same pace.
+  const plan = l?.on && l?.offAct ? l.on : undefined, age = good ? Math.max(0, t - good.t) : undefined;
+  let fr: number, on: number;
+  if (good) { const g = gps(r, good, good.t, off, air); on = plan && l!.fetched > good.t ? plan : g.eta!; fr = g.f + (1 - g.f) * Math.min(1, age! / Math.max(1, on - good.t)); }
+  else { on = plan ?? off + air; fr = ease((t - off) / Math.max(1, on - off)); }
   fr = Math.min(0.995, Math.max(0.002, fr));
-  return { phase: 'air', source: 'Estimated', f: fr, ...along(r, fr), left: Math.max(0, on - t), eta: on, off, fixAge: fix && fix.t > off ? t - fix.t : undefined };
+  return { phase: 'air', source: 'Estimated', f: fr, ...along(r, fr), left: Math.max(0, on - t), eta: on, off, fixAge: age };
 }
 function gps(r: LL[], fix: Fix, t: number, off: number | undefined, air: number): Where {
-  const { f } = project(r, [fix.lat, fix.lon]);
-  const left = fix.kmh && fix.kmh > 300 ? ((1 - f) * r.slice(1).reduce((s, p, i) => s + km(r[i], p), 0) * 3600000) / fix.kmh + 6 * 60000 : (1 - f) * air;
+  const { f } = project(r, [fix.lat, fix.lon]), togo = (1 - f) * r.slice(1).reduce((s, p, i) => s + km(r[i], p), 0);
+  // Climbing and slowing down say little about the rest of the way, so only a cruising speed counts.
+  const left = Math.max(60000, Math.min(air * 1.3, (togo / ((fix.kmh ?? 0) > 620 ? fix.kmh! : 760)) * 3600000 + (togo > 60 ? 8 : 5) * 60000) - (t - fix.t));
   return { phase: 'air', source: 'GPS', fixAge: Math.max(0, t - fix.t), f, p: [fix.lat, fix.lon], brg: along(r, f).brg, left, eta: t + left, kmh: fix.kmh, alt: fix.alt, off };
 }
 /** Slower at both ends, steady in the middle: climb and descent. */

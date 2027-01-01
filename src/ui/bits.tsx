@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { now } from '../lib/clock';
+import { resting } from '../lib/rest';
 import { photoUrl } from '../lib/photos';
 import { pic } from '../content/pics';
 import type { Idea } from '../content/ideas';
-import type { Fix } from '../lib/flight';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Detour, as a road sign: an elephant whose trunk is the arrow for "go the other way". */
@@ -78,23 +78,8 @@ export function Deck({ items, tag, onKeep, open }: { items: Idea[]; tag: (i: Ide
   </div><div className="deckbar"><button className="round" aria-label="Not now" onClick={() => away(-1)}><Icon k="x" /></button><button className="pill" onClick={() => open(items[top % n], card())}>Tell me more</button><button className="round" aria-label={`Keep ${items[top % n].name}`} onClick={() => away(1)}><Icon k="heart" /></button></div></div>;
 }
 
-export function useNow(ms = 1000) { const [, set] = useState(0); useEffect(() => { const i = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(i); }, [ms]); return now(); }
+export function useNow(ms = 1000) { const [, set] = useState(0); useEffect(() => { let at = Date.now(); const i = setInterval(() => { if (resting() && Date.now() - at < 14000) return; at = Date.now(); set((x) => x + 1); }, ms); return () => clearInterval(i); }, [ms]); return now(); }
 export function useOnline() { const [o, s] = useState(navigator.onLine); useEffect(() => { const f = () => s(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []); return o; }
-export type Gps = { fix?: Fix; state: 'asking' | 'on' | 'denied' | 'lost' | 'none' };
-/** The phone's own GPS. Works in airplane mode, whenever it can see the sky. */
-export function useGps(on: boolean, keep?: (f: Fix) => void): Gps {
-  const [g, set] = useState<Gps>({ state: 'asking' }); const k = useRef(keep); k.current = keep;
-  useEffect(() => {
-    if (!on) return;
-    if (!navigator.geolocation) { set({ state: 'none' }); return; }
-    const id = navigator.geolocation.watchPosition((p) => {
-      const c = p.coords, fix: Fix = { lat: c.latitude, lon: c.longitude, t: now() - Math.max(0, Date.now() - p.timestamp), acc: c.accuracy, kmh: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : undefined, alt: c.altitude != null ? c.altitude * 3.28084 : undefined };
-      set({ fix, state: 'on' }); k.current?.(fix);
-    }, (e) => set((o) => ({ ...o, state: e.code === 1 ? 'denied' : 'lost' })), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-    return () => navigator.geolocation.clearWatch(id);
-  }, [on]);
-  return g;
-}
 export function Shot({ id, cls = '', alt = 'Trip photo' }: { id: string; cls?: string; alt?: string }) { const [u, s] = useState(''); useEffect(() => { let ok = true; void (id.startsWith('pic:') ? Promise.resolve(pic(id.slice(4))) : __PV__ ? Promise.resolve(pic(id)) : photoUrl(id)).then((x) => ok && s(x)).catch(() => {}); return () => { ok = false; }; }, [id]); return u ? <img src={u} alt={alt} className={cls} loading="lazy" /> : <span className={`blank ${cls}`} />; }
 export const Back = ({ to, label = 'Back' }: { to: string; label?: string }) => <a className="back" href={to} aria-label={label}><Icon k="back" /></a>;
 export const Head = ({ t, back, children }: { t: string; back?: string; children?: ReactNode }) => <header className="head">{back && <Back to={back} />}<h1>{t}</h1>{children}</header>;

@@ -9,6 +9,7 @@ import { arrTime, depTime, keyOf, slip } from '../lib/flight';
 import { ago, dateIn, dur, minsIn, niceDate, timeIn } from '../lib/clock';
 import { km } from '../lib/geo';
 import { sun } from '../lib/sun';
+import { resting } from '../lib/rest';
 import { First, Nearby } from './Around';
 import { CanWe } from './Can';
 import { Left } from './Checks';
@@ -29,7 +30,7 @@ function Opening({ city }: { city: CityId }) {
   const hz = PLACE[city].hz; return on ? <div className={`opening n${hz.length}`} aria-hidden="true"><b lang="zh">{hz}</b></div> : null;
 }
 function Slides({ list }: { list: string[] }) {
-  const [n, set] = useState(0); useEffect(() => { if (list.length < 2 || calm()) return; const i = setInterval(() => set((x) => x + 1), 6500); return () => clearInterval(i); }, [list.join()]);
+  const [n, set] = useState(0); useEffect(() => { if (list.length < 2 || calm()) return; const i = setInterval(() => { if (!resting()) set((x) => x + 1); }, 6500); return () => clearInterval(i); }, [list.join()]);
   return <div className="slides">{list.map((k, i) => <img key={k} src={pic(k)} alt="" className={i === n % list.length ? 'on' : ''} />)}</div>;
 }
 export const mood = (m: number): Mood[] => (m < 660 ? ['Outside', 'Slow', 'Eat', 'After dark'] : m < 840 ? ['Eat', 'Slow', 'Outside', 'After dark'] : m < 1080 ? ['Outside', 'Slow', 'Eat', 'After dark'] : ['After dark', 'Eat', 'Slow', 'Outside']);
@@ -52,7 +53,7 @@ export function Now() {
       <Safe quiet><First /></Safe>
       <Safe quiet><RightHere /></Safe>
       {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
-        <div className="what"><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
+        <div className="what"><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><b>{nx.kind === 'flight' && nx.whose ? (nx.dep ? 'Mum flies home' : 'Mum lands') : `${nx.from.name} to ${nx.to.name}`}</b><span>{nx.no ?? ''}{l ? <em className={slip(nx as never, l) >= 15 || l.cancelled ? 'bad' : ''}>{l.cancelled ? 'Cancelled' : slip(nx as never, l) >= 5 ? `${slip(nx as never, l)} min late` : l.status === 'Delayed' ? 'Delayed' : 'On time'}{l.gate ? `, gate ${l.gate}` : ''}</em> : nx.kind === 'flight' ? <em>Ticket time</em> : null}{l && <small>{l.mine ? 'your update' : t - l.fetched > 50 * 60000 || !navigator.onLine ? 'last known' : 'live'}, {ago(t - l.fetched)}</small>}</span></div></a>}
       <Doors />
       {gap && (before || Date.parse(gap.date) - t < 3 * 86400000) && <a className="slab" href={`#/go/${gap.id}`}><b>Train to {gap.to.name}, {niceDate(gap.date)}</b><span>Not booked yet. Add the times once you have the ticket.</span></a>}
       {before && <Safe quiet><Left /></Safe>}
