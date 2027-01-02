@@ -1,3 +1,4 @@
+import { ShareBack } from './Share';
 import { isZh } from '../i18n/tr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Deck, Driver, Fit, Icon, Pic, Wipe, calm, lift, useNow } from './bits';
@@ -51,6 +52,7 @@ export function Now() {
     </header>
     <div className="body">
       {there && m >= 1230 && !d.nights[date] && <a className="slab" href="#/night"><b>Put today in the book</b><span>One photo, one bite, one thing that made you laugh.</span></a>}
+      <Safe quiet><ShareBack /></Safe>
       <Safe quiet><First /></Safe>
       <Safe quiet><RightHere /></Safe>
       {nx && nx.kind !== 'stay' && at - t > 30 * 3600000 && !before ? <a className="soon" href={`#/go/${nx.id}`}><Art k={nx.kind === 'flight' ? 'plane' : 'train'} size={42} rim /><span><b>{nx.from.name} to {nx.to.name}</b>{niceDate(nx.date).split(',')[0]} at {timeIn(at, nx.kind === 'flight' ? nx.from.tz : T.tz)}</span></a> : nx && nx.kind !== 'stay' && <a className="next" href={`#/go/${nx.id}`}><div className="when"><b>{timeIn(at, nx.kind === 'flight' ? (nx.dep || l?.out ? nx.from.tz : nx.to.tz) : T.tz)}</b><span>{at <= t ? 'Now' : at - t < 86400000 ? `in ${dur(at - t)}` : niceDate(nx.date)}</span></div>
