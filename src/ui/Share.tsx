@@ -22,7 +22,7 @@ export function Lingo({ bare }: { bare?: boolean }) {
 export function Bring({ done, label }: { done: (k: 'trip' | 'share' | 'words') => void; label: string }) {
   const [err, setErr] = useState(''), [box, setBox] = useState(false), take = async (s: string) => { setErr(''); try { done(await loadFile(unpackText(s))); } catch { setErr('That isn’t a Detour trip.'); } };
   return <div className="bring"><label className="pill solid wide">{label}<input type="file" accept=".json,.txt,application/json,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(take); e.target.value = ''; }} /></label>
-    {box ? <label>Paste it here<textarea id="paste" rows={3} onChange={(e) => { if (e.target.value.includes(MARK) || e.target.value.trim().endsWith('}')) void take(e.target.value); }} /></label> : <button className="link" onClick={() => { void (navigator.clipboard?.readText?.() ?? Promise.reject()).then((x) => (x.includes(MARK) ? take(x) : setBox(true))).catch(() => setBox(true)); }}>Paste a trip instead</button>}
+    {box ? <label>Paste it here<textarea id="paste" rows={3} onChange={(e) => { if (e.target.value.includes(MARK) || e.target.value.trim().endsWith('}')) void take(e.target.value); }} /></label> : <button className="link" onClick={() => { setBox(true); void navigator.clipboard?.readText?.().then((x) => { if (x.includes(MARK)) void take(x); }).catch(() => {}); }}>Paste a trip instead</button>}
     {err && <p role="status">{err}</p>}</div>;
 }
 const STAYS = 'Photos, videos, voice recordings and your location never leave your phone.';
